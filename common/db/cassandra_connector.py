@@ -14,6 +14,7 @@ def get_cassandra_session():
     cluster = Cluster([CASSANDRA_HOST]) 
     session = None
 
+
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             # Connect to the cluster (this is the step that usually takes time)
