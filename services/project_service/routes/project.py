@@ -7,7 +7,6 @@ from common.models.events import ProjectRegisterEvent
 from uuid import uuid4
 import os, asyncio
 
-# NOTE: ProjectBase definition as provided in the prompt
 class ProjectBase(BaseModel):
     name: str
     description: str
@@ -45,7 +44,7 @@ async def create_project(
 
     if existing:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, # Use the correct client error status
+            status_code=status.HTTP_400_BAD_REQUEST, 
             detail=f"WARNING!!! Project name '{project_name}' already exists for this owner."
         )
 
@@ -87,6 +86,6 @@ async def create_project(
     return {
         "message": f"Project ==> {project_name} registered successfully",
         "project_id": str(project_id),
-        "project_description": req.description,  # Fixed: Use req.description
-        "created_at": now.isoformat() # Fixed: Use now and format it correctly
+        "project_description": req.description, 
+        "created_at": now.isoformat() 
     }
