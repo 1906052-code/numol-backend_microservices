@@ -63,5 +63,21 @@ services:
     ports:
       - "8001:8000"
 
+  # --- Project Management Service (FastAPI + Kafka producer) ---
+  project_service: #  NEW SERVICE
+    build:
+      context: .
+      dockerfile: services/project_service/Dockerfile #  Correct Dockerfile path for the new service
+    depends_on:
+      cassandra:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    env_file:
+      - .env
+    ports:
+      - "8002:8000" # 👈 Assigned to host port 8002 (User Service is on 8001)
+
+
 volumes:
   cassandra_data:

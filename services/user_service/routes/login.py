@@ -31,7 +31,6 @@ class OTPVerify(BaseModel):
     email: EmailStr
     otp: str
 
-# =====================================================================
 # 1. TRADITIONAL LOGIN (Email & Password)
 # =====================================================================
 
@@ -59,7 +58,6 @@ async def login_user(req: StandardLoginRequest):
         "token": "PLACEHOLDER_JWT_TOKEN" 
     }
 
-# =====================================================================
 # 2. OTP LOGIN (Passwordless Flow)
 # =====================================================================
 
@@ -67,7 +65,8 @@ async def login_user(req: StandardLoginRequest):
 async def request_otp(req: OTPRequest):
     """Generates an OTP, stores it in Cassandra, and sends a Kafka event for delivery."""
     existing_user = session.execute(
-        "SELECT email FROM users WHERE email=%s", [req.email]
+        "SELECT email FROM users WHERE email=%s", [req.
+        email]
     ).one()
     
     if not existing_user:
