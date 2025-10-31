@@ -25,3 +25,18 @@ class ProjectRegisterEvent(BaseModel):
 # class OtherEvent(BaseModel):
 #     # Placeholder for other common events
 #     pass
+
+
+# --- Corrected Experiments Event ---
+
+class ExperimentRegisterEvent(BaseModel):
+    """
+    Event fired when a new experiment is created, for downstream consumers (like search or analytics).
+    """
+    experiment_id: UUID
+    project_id: UUID  # Use UUID to match the path parameter's type convention if project_id is a UUID
+    owner_id: str
+    experiment_name: str
+    experiment_description: Optional[str] = None
+    status: str
+    created_at: datetime

@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from datetime import datetime
 from common.db.cassandra_connector import get_cassandra_session
 from common.kafka.producer import send_kafka_message
-from common.models.events import ProjectRegisterEvent # NOTE: You might want a separate ExperimentRegisterEvent model
+from common.models.events import ProjectRegisterEvent, ExperimentRegisterEvent
 from uuid import uuid4
 import os, asyncio
 
@@ -75,15 +75,17 @@ async def create_experiment(
 
     # --- 3. Send Kafka event ---
     # NOTE: It's best practice to use a dedicated Pydantic model for the experiment event.
-    event = {
-        "experiment_id": str(experiment_id),
-        "project_id": project_id, # New: Included in the event
-        "owner_id": owner_id,
-        "experiment_name": experiment_name, 
-        "experiment_description": req.description, 
-        "status": experiment_status, # Changed from project_status
-        "created_at": now.isoformat()
-    }
+  
+
+    event = ExperimentRegisterEvent(
+        experiment_id=experiment_id,
+        project_id=project_id, # Use the UUID object directly
+        owner_id=owner_id,
+        experiment_name=experiment_name,
+        experiment_description=req.description,
+        status=experiment_status,
+        created_at=now
+    )
     asyncio.create_task(send_kafka_message(TOPIC, event))
 
     # --- 4. Return statement ---
