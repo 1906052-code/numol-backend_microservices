@@ -1,98 +1,55 @@
-from fastapi import APIRouter, HTTPException, status, Query, Path # Import Path for clarity
-from pydantic import BaseModel
-from datetime import datetime
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    UploadFile,
+    File,
+    status
+)
 from common.db.cassandra_connector import get_cassandra_session
 from common.kafka.producer import send_kafka_message
-from common.models.events import ProjectRegisterEvent, ExperimentRegisterEvent
-from uuid import uuid4
-import os, asyncio
-
-# Renaming the base model to reflect experiment attributes
-class ExperimentBase(BaseModel):
-    name: str
-    description: str
+import os
 
 router = APIRouter()
 session = get_cassandra_session()
-TOPIC = os.getenv("EXPERIMENT_RED_TOPIC", "experiment_registered")
 
-@router.post("/projects/{project_id}/experiments", status_code=status.HTTP_201_CREATED)
-async def create_experiment(
-    req: ExperimentBase, # Use the renamed model
-    project_id: str = Path(..., description="The UUID of the project this experiment belongs to."), 
-    owner_id: str = Query(..., description="The ID of the project owner."), 
+@router.post("/{experiment_id}/sbdd/upload-pdb", status_code=status.HTTP_201_CREATED)
+async def upload_pdb(
+    experiment_id: str,
+    pdb_file: UploadFile = File(...),
 ):
-    experiment_name = req.name
-    
-    # --- 1. Check if experiment name already exists for this project/owner ---
-    # BEST PRACTICE: The 'experiments' table PRIMARY KEY should be ((project_id), owner_id, experiment_name) 
-    # OR ((owner_id, project_id), experiment_name) to avoid ALLOW FILTERING.
+    """
+    Upload a PDB file linked to an existing experiment.
+    """
+    if not experiment_id or experiment_id.lower() == "undefined":
+        raise HTTPException(status_code=400, detail="Experiment ID is missing or invalid")
+
     try:
-        existing = session.execute(
-            """
-            SELECT experiment_name FROM experiments 
-            WHERE project_id=%s AND experiment_name=%s 
-            ALLOW FILTERING
-            """, 
-            [project_id, experiment_name] # Check uniqueness *within* the project
+        result = session.execute(
+            "SELECT experiment_id FROM experiments WHERE experiment_id = %s LIMIT 1",
+            [experiment_id]
         ).one()
     except Exception as e:
-        print(f"ERROR executing Cassandra query: {e}")
+        print(f"❌ Cassandra query error: {e}")
+        raise HTTPException(status_code=500, detail="Database query failed")
+
+    if not result:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
-            detail="Database error during experiment existence check."
+            status_code=404,
+            detail=f"Experiment ID '{experiment_id}' not found. Please register it before upload."
         )
 
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, 
-            detail=f"WARNING!!! Experiment name '{experiment_name}' already exists in project '{project_id}'."
-        )
+    upload_dir = os.path.join("/data/uploads/sbdd", experiment_id)
+    os.makedirs(upload_dir, exist_ok=True)
 
-    experiment_id = uuid4()
-    now = datetime.utcnow()
-    experiment_status = "active"
+    file_path = os.path.join(upload_dir, pdb_file.filename)
 
-    # --- 2. Insert into Cassandra ---
-    # Added 'project_id' to the INSERT statement and the values tuple
-    session.execute(
-        """
-        INSERT INTO experiments (experiment_id, project_id, owner_id, experiment_name, experiment_description, status, created_at, updated_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-        """,
-        (
-            experiment_id,
-            project_id,      # New: Linking to the project
-            owner_id,
-            experiment_name, 
-            req.description, 
-            experiment_status,
-            now,
-            now
-        ), 
-    )
-    print(f"✅ Experiment inserted in Cassandra: {experiment_name} (ID: {experiment_id}) in Project {project_id}")
+    with open(file_path, "wb") as f:
+        f.write(await pdb_file.read())
 
-    # --- 3. Send Kafka event ---
-    # NOTE: It's best practice to use a dedicated Pydantic model for the experiment event.
-  
+    print(f"✅ Uploaded {pdb_file.filename} for experiment {experiment_id}")
 
-    event = ExperimentRegisterEvent(
-        experiment_id=experiment_id,
-        project_id=project_id, # Use the UUID object directly
-        owner_id=owner_id,
-        experiment_name=experiment_name,
-        experiment_description=req.description,
-        status=experiment_status,
-        created_at=now
-    )
-    asyncio.create_task(send_kafka_message(TOPIC, event))
-
-    # --- 4. Return statement ---
     return {
-        "message": f"Experiment ==> {experiment_name} registered successfully in Project {project_id}",
-        "project_id": project_id, # New: Confirm the link
-        "experiment_id": str(experiment_id),
-        "experiment_description": req.description, 
-        "created_at": now.isoformat() 
+        "message": f"PDB file '{pdb_file.filename}' uploaded successfully.",
+        "experiment_id": experiment_id,
+        "file_path": file_path
     }
