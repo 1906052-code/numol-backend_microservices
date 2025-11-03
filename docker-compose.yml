@@ -124,7 +124,22 @@ services:
       - .env  # Assuming you have an .env file
     ports:
       - "8005:8000" # 👈 Assigned to host port 8003
+# ... (rest of the services)
 
+
+# --- Locust Service (CORRECTLY INDENTED) ---
+  locust:
+    image: locustio/locust
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./locust:/home/locust
+      - ./common:/app/common
+    command: -f /home/locust/locustfile_user.py
+    environment:
+      LOCUST_HOST: http://user_service:8000
+    depends_on:
+      - user_service
 
 volumes:
   cassandra_data:

@@ -4,4 +4,6 @@ pydantic
 email-validator
 cassandra-driver
 aiokafka
+fastapi
+httpx
 python-multipart
