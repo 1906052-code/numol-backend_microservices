@@ -28,6 +28,7 @@ TARGET_URL = "http://10.10.110.23:2250/predict/"
 # Initialize httpx client for external calls and handle the timeout
 client = httpx.AsyncClient(timeout=60.0) 
 
+
 @router.post("/{experiment_id}/sbdd/upload-pdb", status_code=status.HTTP_201_CREATED)
 async def upload_pdb(
     experiment_id: str,
@@ -55,7 +56,6 @@ async def upload_pdb(
         
         print("Cassandra query executed. Rows:", rows_list)
         print("Cassandra query executed. saikat's API will hit soon ==========>>>>>> Rows:", rows_list)
-
 
     except ValueError:
         # Catch invalid UUID format specifically
@@ -98,6 +98,11 @@ async def upload_pdb(
         
         # 1. Parse the JSON response content
         prediction_result = response.json()
+
+        # Generate a unique UUID for sbdd_id
+        sbdd_uuid = str(uuid4())
+        # Add the unique ID to the prediction result dictionary
+        prediction_result['sbdd_id'] = sbdd_uuid
         
         # 2. Print the parsed result to the logs
         print(f"Prediction API Result: {prediction_result}")
@@ -109,7 +114,6 @@ async def upload_pdb(
 
         # # Return the result from the external API (SUCCESS)
         # return JSONResponse(content=response.json())
-
 
     except httpx.HTTPStatusError as e:
         # Pass through the error status and message from the target API

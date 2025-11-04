@@ -88,7 +88,7 @@ async def create_experiment(
 
     # --- 4. Return statement ---
     return {
-        "message": f"Experiment ==> {experiment_name} registered successfully in Project {project_id}",
+        "message": f"Experiment ==>" {experiment_name} registered successfully in Project {project_id}",
         "project_id": project_id, # New: Confirm the link
         "experiment_id": str(experiment_id),
         "experiment_description": req.description, 

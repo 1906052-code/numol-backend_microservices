@@ -6,14 +6,13 @@ import os, time
 
 # Ensure CASSANDRA_HOST is correctly set to 'cassandra' (the service name)
 CASSANDRA_HOST = os.getenv("CASSANDRA_HOST", "cassandra") 
-CASSANDRA_KEYSPACE = os.getenv("CASSANDRA_KEYSPACE", "numol_users")
+CASSANDRA_KEYSPACE = os.getenv("CASSANDRA_KEYSPACE", "numol_users") 
 MAX_RETRIES = 60 # Retry for up to 60 attempts (e.g., 5 minutes at 5-second intervals)
 RETRY_DELAY = 5  # 5 seconds
 
 def get_cassandra_session():
     cluster = Cluster([CASSANDRA_HOST]) 
     session = None
-
 
     for attempt in range(1, MAX_RETRIES + 1):
         try:

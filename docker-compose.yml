@@ -95,10 +95,10 @@ services:
       - "8003:8000" # 👈 Assigned to host port 8003
 
   # --- SBDD Predictor Service (FastAPI) ---
-  predictor_sbdd_service:
+  x_service:
     build:
       context: .                               # root so it can copy /common
-      dockerfile: services/predictor_sbdd_service/Dockerfile
+      dockerfile: services/x_service/Dockerfile
     depends_on:
       cassandra:
         condition: service_healthy
