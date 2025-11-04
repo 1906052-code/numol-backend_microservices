@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 # ... rest of your imports ...
 from pydantic import BaseModel, EmailStr
-from uuid import UUID
+from uuid import UUID, uuid4
 from datetime import datetime, timedelta
 from common.db.cassandra_connector import get_cassandra_session
 import os, asyncio, random
@@ -101,19 +101,14 @@ async def upload_pdb(
 
         # Generate a unique UUID for sbdd_id
         sbdd_uuid = str(uuid4())
+
         # Add the unique ID to the prediction result dictionary
+        prediction_result['expt_id'] = str(exp_uuid)
         prediction_result['sbdd_id'] = sbdd_uuid
         
         # 2. Print the parsed result to the logs
         print(f"Prediction API Result: {prediction_result}")
 
-        # 3. Return the result from the external API
-        return JSONResponse(content=prediction_result)
-
-        # --- MODIFICATION END ---
-
-        # # Return the result from the external API (SUCCESS)
-        # return JSONResponse(content=response.json())
 
     except httpx.HTTPStatusError as e:
         # Pass through the error status and message from the target API
@@ -133,3 +128,42 @@ async def upload_pdb(
             status_code=500,
             detail=f"An unexpected error occurred during API processing: {e}"
         )
+
+    cql_insert = """
+    INSERT INTO sbdd_pocket_prediction (
+        experiment_id, sbdd_id, base_dir, depth, height, pocket_pdbs,
+        protein_dir, protein_file, ranked_types_file, width, x, y, z, updated_at
+    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    """
+
+    try:
+        # Prepare parameters for insertion
+        insert_params = (
+            exp_uuid,                                      
+            sbdd_uuid,                                 
+            prediction_result['base_dir'],                 
+            prediction_result['box_dimensions']['depth'],  
+            prediction_result['box_dimensions']['height'], 
+            prediction_result['pocket_pdbs'],              
+            prediction_result['protein_dir'],
+            prediction_result['protein_file'],
+            prediction_result['ranked_types_file'],
+            prediction_result['box_dimensions']['width'],
+            prediction_result['top_pocket_center']['x'],
+            prediction_result['top_pocket_center']['y'],
+            prediction_result['top_pocket_center']['z'],
+            datetime.now()
+        )
+
+        session.execute(cql_insert, insert_params)
+        print(f"Successfully inserted sbdd_id: {sbdd_uuid} into sbdd_pocket_prediction.") # Corrected variable
+
+    except Exception as e:
+        # Log the failure but still return the result to the user
+        print(f"!!! CRITICAL: Failed to insert prediction results into Cassandra for ID {sbdd_uuid}: {e}") # Corrected variable
+        pass
+
+    # --- 4. Return the result from the external API (SUCCESS) ---
+    return JSONResponse(content=prediction_result)
+
+ 
