@@ -34,6 +34,7 @@ async def train_model(
     """
     Validates the sbdd_id, and if found, forwards the receptor file and
     the raw JSON configuration string to the internal training API via httpx.
+    It then records the returned job_id in the sbdd_training_data table.
     """
     
     # 1. Validate the input string format
@@ -78,9 +79,7 @@ async def train_model(
             receptor_file.content_type
         )
     }
-    
-    # httpx expects 'data' for the form fields (mimics 'key="value"')
-    # We pass the 'config' JSON string directly.
+    # httpx expects 'data' for the form fields (mimics 'key="value"') # We pass the 'config' JSON string directly.
     data = {
         "config": config # This is the raw JSON string from the client
     }
@@ -102,9 +101,29 @@ async def train_model(
         # Capture the successful JSON response from the internal service
         internal_response = response.json() 
 
+        # 4. Extract job_id and record in Cassandra (NEW LOGIC)
+        job_id = internal_response.get("job_id")
+        
+        if job_id:
+            cql_insert = """
+                INSERT INTO sbdd_training_data (job_id, sbdd_id, created_at) 
+                VALUES (%s, %s, toTimestamp(now()))
+            """
+            try:
+                # Execute the insertion
+                session.execute(cql_insert, (job_id, sbdd_id))
+                print(f"SUCCESS: Recorded job_id {job_id} for SBDD ID {sbdd_id} in sbdd_training_data.")
+            except Exception as db_e:
+                # Log a non-critical error, but don't fail the API call
+                print(f"NON-CRITICAL CASSANDRA ERROR: Failed to record job_id {job_id}. Exception: {db_e}")
+                traceback.print_exc()
+        else:
+             print(f"WARNING: Training API response missing 'job_id' key. Response: {internal_response}")
+
         return {
             "message": f"Training job successfully triggered for SBDD ID: '{sbdd_id}'.",
             "status": "TRAINING_TRIGGERED",
+            "job_id": job_id, # Include job_id for client use
             "internal_response": internal_response 
         }
     
@@ -122,4 +141,53 @@ async def train_model(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Failed to connect to the internal training service."
         )
+
+
+
+@router.get("/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
+async def get_checkpoints_for_job(job_id: str):
+    """
+    Function to get the checkpoints for a given job by querying the internal SBDD service.
+    """
+    
+    # Validate the job_id format (assuming it's a UUID)
+    try:
+        UUID(job_id) 
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Job ID '{job_id}' is not a valid UUID format."
+        )
+
+    # Internal service URL for fetching checkpoints
+    CHECKPOINT_SERVICE_URL = f"http://10.10.110.21:2252/jobs/{job_id}/checkpoints"
+    
+    try:
+        async with httpx.AsyncClient(timeout=150.0) as client:
+            response = await client.get(CHECKPOINT_SERVICE_URL)
+            
+        # Check for non-2xx status codes from the internal service
+        if response.status_code != 200:
+            print(f"INTERNAL SERVICE ERROR: Failed to retrieve checkpoints for {job_id}. Status: {response.status_code}, Detail: {response.text}")
+            # Raise an HTTPException reflecting the failure
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, # Use 502 as the upstream service failed
+                detail=f"Failed to retrieve checkpoints from SBDD service. Status: {response.status_code}. Detail: {response.text}"
+            )
+
+        # Success: Return the JSON data directly
+        return response.json()
         
+    except httpx.RequestError as e:
+        # Handle connection or timeout errors
+        print(f"INTERNAL SERVICE CONNECTION ERROR: Failed to connect to checkpoint service for {job_id}. Exception: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Failed to connect to the internal checkpoint service."
+        )
+
+
+
+
+
+              # trainig model streaming is currently pending due to the payload values issues from ml team 

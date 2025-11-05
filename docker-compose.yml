@@ -82,7 +82,7 @@ services:
   # --- SBDD Service (FastAPI) ---
   sbdd_service:
     build:
-      context: .                               # root so it can copy /common
+      context: .       # root so it can copy /common
       dockerfile: services/sbdd_service/Dockerfile
     depends_on:
       cassandra:
@@ -93,21 +93,6 @@ services:
       - .env  # Assuming you have an .env file
     ports:
       - "8003:8000" # 👈 Assigned to host port 8003
-
-  # --- SBDD Predictor Service (FastAPI) ---
-  x_service:
-    build:
-      context: .                               # root so it can copy /common
-      dockerfile: services/x_service/Dockerfile
-    depends_on:
-      cassandra:
-        condition: service_healthy
-      kafka:
-        condition: service_started
-    env_file:
-      - .env  # Assuming you have an .env file
-    ports:
-      - "8004:8000" # 👈 Assigned to host port 8003
 
 
   # --- SBDD Predictor Service (FastAPI) ---
@@ -123,7 +108,7 @@ services:
     env_file:
       - .env  # Assuming you have an .env file
     ports:
-      - "8005:8000" # 👈 Assigned to host port 8003
+      - "8005:8000" # 👈 Assigned to host port 8005
 # ... (rest of the services)
 
 
