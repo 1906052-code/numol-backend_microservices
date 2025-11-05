@@ -40,3 +40,12 @@ class ExperimentRegisterEvent(BaseModel):
     experiment_description: Optional[str] = None
     status: str
     created_at: datetime
+
+
+
+class SBDDTrainPayload(BaseModel):
+    sbdd_id: str
+    receptor_filename: str
+    receptor_content_type: str
+    receptor_b64: str         # base64 of PDB bytes
+    config_json: str          # canonical JSON string
