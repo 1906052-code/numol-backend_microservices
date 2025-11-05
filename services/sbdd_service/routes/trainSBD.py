@@ -149,7 +149,6 @@ async def get_checkpoints_for_job(job_id: str):
     """
     Function to get the checkpoints for a given job by querying the internal SBDD service.
     """
-    
     # Validate the job_id format (assuming it's a UUID)
     try:
         UUID(job_id) 
@@ -185,8 +184,6 @@ async def get_checkpoints_for_job(job_id: str):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Failed to connect to the internal checkpoint service."
         )
-
-
 
 
 

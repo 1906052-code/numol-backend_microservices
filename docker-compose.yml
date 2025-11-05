@@ -96,10 +96,10 @@ services:
 
 
   # --- SBDD Predictor Service (FastAPI) ---
-  z_service:
+  sbdd_generation_service:
     build:
       context: .                               # root so it can copy /common
-      dockerfile: services/z_service/Dockerfile
+      dockerfile: services/sbdd_generation_service/Dockerfile
     depends_on:
       cassandra:
         condition: service_healthy
@@ -108,7 +108,7 @@ services:
     env_file:
       - .env  # Assuming you have an .env file
     ports:
-      - "8005:8000" # 👈 Assigned to host port 8005
+      - "8006:8000" # 👈 Assigned to host port 8006
 # ... (rest of the services)
 
 
