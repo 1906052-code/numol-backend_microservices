@@ -1,8 +1,6 @@
 from fastapi import FastAPI
 # Import the new router
 
-
-
 app = FastAPI(title="/sbdd_generation_service/ Service")
 
 # Include the new router with a prefix

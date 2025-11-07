@@ -144,47 +144,71 @@ async def train_model(
 
 
 
+
+
+
+
+# ==========================================
+#          GET + POLLING ENTRYPOINT
+# ==========================================
 @router.get("/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
 async def get_checkpoints_for_job(job_id: str):
-    """
-    Function to get the checkpoints for a given job by querying the internal SBDD service.
-    """
-    # Validate the job_id format (assuming it's a UUID)
+    """Trigger checkpoint polling dynamically per job_id."""
     try:
-        UUID(job_id) 
+        UUID(job_id)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Job ID '{job_id}' is not a valid UUID format."
         )
 
-    # Internal service URL for fetching checkpoints
-    CHECKPOINT_SERVICE_URL = f"http://10.10.110.21:2252/jobs/{job_id}/checkpoints"
-    
+    print(f"[{datetime.now()}] 🌐 Hit checkpoint API for job_id={job_id}")
+    print(f"[{datetime.now()}] 🕒 Polling started (5 min interval × 8 cycles = 40 min).")
+
+    # ✅ launch the polling for this job_id
+    asyncio.create_task(poll_checkpoints(job_id, interval=300, total_cycles=8))
+
+    # Fetch current checkpoint data from internal service
+    internal_url = f"http://10.10.110.21:2252/jobs/{job_id}/checkpoints"
     try:
         async with httpx.AsyncClient(timeout=150.0) as client:
-            response = await client.get(CHECKPOINT_SERVICE_URL)
-            
-        # Check for non-2xx status codes from the internal service
+            response = await client.get(internal_url)
         if response.status_code != 200:
-            print(f"INTERNAL SERVICE ERROR: Failed to retrieve checkpoints for {job_id}. Status: {response.status_code}, Detail: {response.text}")
-            # Raise an HTTPException reflecting the failure
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY, # Use 502 as the upstream service failed
-                detail=f"Failed to retrieve checkpoints from SBDD service. Status: {response.status_code}. Detail: {response.text}"
-            )
-
-        # Success: Return the JSON data directly
-        return response.json()
-        
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                                detail=f"Internal service failed: {response.text}")
+        return {
+            "message": f"Polling for job {job_id} initiated. It will run every 5 min for 40 min.",
+            "initial_data": response.json()
+        }
     except httpx.RequestError as e:
-        # Handle connection or timeout errors
-        print(f"INTERNAL SERVICE CONNECTION ERROR: Failed to connect to checkpoint service for {job_id}. Exception: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Failed to connect to the internal checkpoint service."
-        )
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail=f"Connection error: {e}")
 
+# ==========================================
+#                 POLLER
+# ==========================================
+async def poll_checkpoints(job_id: str, interval: int = 300, total_cycles: int = 8):
+    """Poll the same endpoint periodically (default = 5 min × 8 = 40 min)."""
+    last_count = 0
+    endpoint = f"http://localhost:8003/train/jobs/{job_id}/checkpoints"  ===>> change this route as per the server address 
+    for cycle in range(1, total_cycles + 1):
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                res = await client.get(endpoint)
+                if res.status_code == 200:
+                    data = res.json()
+                    current = data.get("count", len(data.get("latest", [])))
+                    if current > last_count:
+                        print(f"[{datetime.now()}] ✅ Cycle {cycle}: {current - last_count} new checkpoints (total {current})")
+                        last_count = current
+                    else:
+                        print(f"[{datetime.now()}] ⏳ Cycle {cycle}: no new checkpoints (total {current})")
+                else:
+                    print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: error {res.status_code}")
+        except Exception as e:
+            print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: exception {e}")
 
+        if cycle < total_cycles:
+            await asyncio.sleep(interval)
 
-              # trainig model streaming is currently pending due to the payload values issues from ml team 
+    print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id}. Hit the API again to restart.")
