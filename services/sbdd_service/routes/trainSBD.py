@@ -10,6 +10,8 @@ from fastapi import (
 
 from fastapi.responses import JSONResponse 
 
+from fastapi.responses import StreamingResponse # <-- New Import for stream the checkpoints after the interval here the httpx fails because it has the dependency on the uvicorn and in docker it is not working properly!
+
 # --- Core Dependencies ---
 from pydantic import BaseModel, EmailStr
 from uuid import UUID, uuid4 
@@ -148,12 +150,104 @@ async def train_model(
 
 
 
+
+
+
+
+
+
+
+
+# --- Internal Service Constants ---
+INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
+
+
 # ==========================================
-#          GET + POLLING ENTRYPOINT
+#          POLLER / STREAM GENERATOR
+# ==========================================
+
+async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycles: int = 120):
+    """
+    Asynchronous generator that polls the internal service and yields SSE messages.
+    """
+    last_count = 0
+    endpoint = f"{INTERNAL_TRAINING_SERVICE_HOST}/jobs/{job_id}/checkpoints"
+
+    print(f"[{datetime.now()}] 🚀 SSE Stream started for job {job_id}")
+    print(f"[{datetime.now()}] 🔁 Polling every {interval} sec for max {max_cycles} cycles (or until completion/error).")
+
+    for cycle in range(1, max_cycles + 1):
+        try:
+            # Check if the client disconnected (important for long-running streams)
+            # This logic is more complex in Starlette/FastAPI, but generally handled by
+            # the surrounding StreamingResponse when the generator raises an error or stops.
+
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                res = await client.get(endpoint)
+
+                if res.status_code == 200:
+                    data = res.json()
+                    latest_list = data.get("latest", [])
+                    current = len(latest_list)
+
+                    if current > last_count:
+                        new_checkpoints = latest_list[last_count:]
+                        
+                        # Data to send to the client
+                        update_msg = {
+                            "job_id": job_id,
+                            "cycle": cycle,
+                            "new_checkpoints_count": current - last_count,
+                            "total_checkpoints": current,
+                            "new_checkpoints": new_checkpoints
+                        }
+                        
+                        # **YIELD in SSE format: data: <JSON>\n\n**
+                        yield f"data: {json.dumps(update_msg)}\n\n"
+                        
+                        last_count = current
+                        print(f"[{datetime.now()}] ✅ Cycle {cycle}: Sent {current - last_count} new checkpoints.")
+                    
+                    else:
+                        # Send a 'keep-alive' or status update for no new data
+                        yield f"data: {json.dumps({'job_id': job_id, 'status': 'no_change', 'total_checkpoints': current})}\n\n"
+                        print(f"[{datetime.now()}] ⏳ Cycle {cycle}: No new checkpoints (total {current}).")
+
+                elif res.status_code == 404:
+                    # Job finished or not found on the internal service
+                    yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'completed_or_not_found', 'detail': res.text})}\n\n"
+                    print(f"[{datetime.now()}] ⏹️ Job {job_id} status 404/Complete. Closing stream.")
+                    return # Exit the generator
+                
+                else:
+                    # Internal Service Error (4xx, 5xx)
+                    yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'error': f'Internal service returned status {res.status_code}', 'detail': res.text})}\n\n"
+                    print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: HTTP {res.status_code} - {res.text}. Closing stream.")
+                    return # Exit the generator
+
+        except httpx.RequestError as e:
+            # Connection error (e.g., service is down or unreachable)
+            yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'error': 'Connection to training service failed.', 'detail': str(e)})}\n\n"
+            print(f"[{datetime.now()}] ❌ Connection Error: {e}. Closing stream.")
+            return # Exit the generator
+
+        if cycle < max_cycles:
+            await asyncio.sleep(interval)
+        else:
+            # Final message after max cycles are reached
+            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'polling_stopped', 'detail': 'Max polling cycles reached'})}\n\n"
+            print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id} after {max_cycles} cycles.")
+
+
+# ==========================================
+#          API STREAMING ENDPOINT
 # ==========================================
 @router.get("/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
-async def get_checkpoints_for_job(job_id: str):
-    """Trigger checkpoint polling dynamically per job_id."""
+async def stream_checkpoints_for_job(job_id: str):
+    """
+    Establishes a long-lived connection to stream checkpoint updates 
+    using Server-Sent Events (SSE).
+    """
     try:
         UUID(job_id)
     except ValueError:
@@ -162,53 +256,8 @@ async def get_checkpoints_for_job(job_id: str):
             detail=f"Job ID '{job_id}' is not a valid UUID format."
         )
 
-    print(f"[{datetime.now()}] 🌐 Hit checkpoint API for job_id={job_id}")
-    print(f"[{datetime.now()}] 🕒 Polling started (5 min interval × 8 cycles = 40 min).")
-
-    # ✅ launch the polling for this job_id
-    asyncio.create_task(poll_checkpoints(job_id, interval=300, total_cycles=8))
-
-    # Fetch current checkpoint data from internal service
-    internal_url = f"http://10.10.110.21:2252/jobs/{job_id}/checkpoints"
-    try:
-        async with httpx.AsyncClient(timeout=150.0) as client:
-            response = await client.get(internal_url)
-        if response.status_code != 200:
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
-                                detail=f"Internal service failed: {response.text}")
-        return {
-            "message": f"Polling for job {job_id} initiated. It will run every 5 min for 40 min.",
-            "initial_data": response.json()
-        }
-    except httpx.RequestError as e:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                            detail=f"Connection error: {e}")
-
-# ==========================================
-#                 POLLER
-# ==========================================
-async def poll_checkpoints(job_id: str, interval: int = 300, total_cycles: int = 8):
-    """Poll the same endpoint periodically (default = 5 min × 8 = 40 min)."""
-    last_count = 0
-    endpoint = f"http://localhost:8003/train/jobs/{job_id}/checkpoints"  ===>> change this route as per the server address 
-    for cycle in range(1, total_cycles + 1):
-        try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                res = await client.get(endpoint)
-                if res.status_code == 200:
-                    data = res.json()
-                    current = data.get("count", len(data.get("latest", [])))
-                    if current > last_count:
-                        print(f"[{datetime.now()}] ✅ Cycle {cycle}: {current - last_count} new checkpoints (total {current})")
-                        last_count = current
-                    else:
-                        print(f"[{datetime.now()}] ⏳ Cycle {cycle}: no new checkpoints (total {current})")
-                else:
-                    print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: error {res.status_code}")
-        except Exception as e:
-            print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: exception {e}")
-
-        if cycle < total_cycles:
-            await asyncio.sleep(interval)
-
-    print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id}. Hit the API again to restart.")
+    # Return the StreamingResponse, passing the generator function
+    return StreamingResponse(
+        checkpoint_event_generator(job_id), 
+        media_type="text/event-stream"
+    )

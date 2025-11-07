@@ -2,7 +2,7 @@ from fastapi import FastAPI
 # Import the new router
 from routes.uploadSBD import router as uploadsbd_router
 from routes.trainSBD import router as trainsbd_router
-from routes.trainSBD import poll_checkpoints
+# from routes.trainSBD import poll_checkpoints
 
 
 app = FastAPI(title="SBDD Service")
