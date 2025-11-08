@@ -33,6 +33,27 @@ async def train_model(
     receptor_file: UploadFile = File(...), # Matches 'receptor_file' in cURL
     config: str = Form(...),             # Matches 'config' (the JSON string) in cURL
 ):
+
+    """
+    Validates the sbdd_id, forwards the request, records the job_id,
+    and now stores the 'epochs' value from the config.
+    """
+    
+    # 1. Validate and Parse Config JSON
+    try:
+        config_data = json.loads(config)
+        # Extract epochs value
+        frequency = config_data.get("save_freq")
+        if frequency is None or not isinstance(frequency, int):
+            raise ValueError("config must contain a valid 'save-freq' field.")
+        epochs = config_data.get("epochs")
+        if epochs is None or not isinstance(epochs, int):
+            raise ValueError("Config must contain a valid 'epochs' integer field.")
+    except (json.JSONDecodeError, ValueError) as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid 'config' JSON format or missing/invalid 'epochs' or 'save-freq' field: {e}"
+        )
     """
     Validates the sbdd_id, and if found, forwards the receptor file and
     the raw JSON configuration string to the internal training API via httpx.
@@ -72,7 +93,6 @@ async def train_model(
     # 3. Forward Request to Internal Training Service
     TRAINING_SERVICE_URL = "http://10.10.110.21:2252/train" 
     
-    # httpx expects 'files' for the file content (mimics @/path/to/file)
     # The file is passed as a tuple: (filename, file_content, content_type)
     files = {
         "receptor_file": (
@@ -108,12 +128,12 @@ async def train_model(
         
         if job_id:
             cql_insert = """
-                INSERT INTO sbdd_training_data (job_id, sbdd_id, created_at) 
-                VALUES (%s, %s, toTimestamp(now()))
+                INSERT INTO sbdd_training_data (job_id, sbdd_id, num_of_epochs, frequency, created_at) 
+                VALUES (%s, %s, %s, %s, toTimestamp(now()))
             """
             try:
                 # Execute the insertion
-                session.execute(cql_insert, (job_id, sbdd_id))
+                session.execute(cql_insert, (job_id, sbdd_id, epochs, frequency))
                 print(f"SUCCESS: Recorded job_id {job_id} for SBDD ID {sbdd_id} in sbdd_training_data.")
             except Exception as db_e:
                 # Log a non-critical error, but don't fail the API call
@@ -153,14 +173,8 @@ async def train_model(
 
 
 
-
-
-
-
-
 # --- Internal Service Constants ---
 INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
-
 
 # ==========================================
 #          POLLER / STREAM GENERATOR
@@ -201,6 +215,32 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                             "total_checkpoints": current,
                             "new_checkpoints": new_checkpoints
                         }
+                                         # 🔹 Write event to Cassandra
+                        try:
+                            session.execute(
+                                
+                               """
+                               INSERT INTO SBDD_checkpoints (
+                                job_id, cycle, event_time, new_checkpoints_count,
+                                total_checkpoints, new_checkpoints
+                               ) VALUES (%s, %s, toTimestamp(now()), %s, %s, %s)
+                               """,
+                               (
+                                  UUID(job_id),
+                                  cycle,
+                                  update_msg["new_checkpoints_count"],
+                                  update_msg["total_checkpoints"],
+                                  json.dumps(update_msg["new_checkpoints"]),
+                               ),
+                            )
+                     
+                            print(f"[{datetime.now()}] 💾 Stored cycle {cycle} for job {job_id} in SBDD_checkpoints.", flush=True)
+                        except Exception as db_e:
+                            print(f"[{datetime.now()}] ⚠️ Cassandra insert failed for cycle {cycle}: {db_e}", flush=True)
+
+
+                       
+      
                         
                         # **YIELD in SSE format: data: <JSON>\n\n**
                         yield f"data: {json.dumps(update_msg)}\n\n"
