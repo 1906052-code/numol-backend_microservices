@@ -45,11 +45,6 @@
 
 
 
-
-
-
-
-
 # =============================schema auto generation================================
 
 # /app/common/db/cassandra_connector.py
@@ -153,7 +148,7 @@ def _should_uuidify(query: str, val):
     """
     Decide whether a value should be converted to UUID.
     We only convert if:
-      - the value looks like a UUID string (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)
+      - the value looks like a UUID string (xxxxx-xxxx-xxxx-xxxx-xxxxxx)
       - AND the query mentions a UUID-based column or table
     """
     # Skip non-strings right away

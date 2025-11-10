@@ -238,9 +238,6 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                         except Exception as db_e:
                             print(f"[{datetime.now()}] ⚠️ Cassandra insert failed for cycle {cycle}: {db_e}", flush=True)
 
-
-                       
-      
                         
                         # **YIELD in SSE format: data: <JSON>\n\n**
                         yield f"data: {json.dumps(update_msg)}\n\n"
