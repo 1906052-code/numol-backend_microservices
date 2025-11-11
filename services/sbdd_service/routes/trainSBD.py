@@ -169,10 +169,6 @@ async def train_model(
 
 
 
-
-
-
-
 # --- Internal Service Constants ---
 INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 
@@ -181,6 +177,40 @@ INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 # ==========================================
 
 async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycles: int = 120):
+         
+    cql_to_get_epochs_saveFreq = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
+    try:
+        
+       # Assuming 'session' is available globally or passed in context
+        result = session.execute(cql_to_get_epochs_saveFreq, (UUID(job_id),)) 
+        row = result.one() 
+    
+        if not row:
+
+            raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Job ID '{job_id}' not found in sbdd_training_data."
+            )
+        
+    # Extract the values
+        epochs = row.num_of_epochs 
+        frequency = row.frequency
+    
+    # 2. Print the extracted values (as requested)
+        print(f"DEBUG: Retrieved Job Metadata for ==============>>>>>>>>>>>>>>>{job_id}: Epochs =====>>>>{epochs}, Frequency  =====>>>>>{frequency}")
+    
+    except Exception as e:
+
+    # Handle database or UUID conversion errors
+        print(f"ERROR: Failed to retrieve job metadata for {job_id}. Exception: {e}")
+        raise HTTPException(
+           status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+           detail=f"Database error while fetching job metadata: {e}"
+         )
+
+# Now pass these values to the generator
+
+
     """
     Asynchronous generator that polls the internal service and yields SSE messages.
     """

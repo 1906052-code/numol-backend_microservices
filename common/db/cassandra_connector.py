@@ -173,7 +173,7 @@ def _should_uuidify(query: str, val):
 
 
 # =====================================================================
-#                 MAIN CONNECTION + PATCHED EXECUTE
+#                  MAIN CONNECTION + PATCHED EXECUTE
 # =====================================================================
 
 def get_cassandra_session():
