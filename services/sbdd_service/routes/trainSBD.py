@@ -166,9 +166,6 @@ async def train_model(
 
 
 
-
-
-
 # --- Internal Service Constants ---
 INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 
@@ -197,7 +194,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
         frequency = row.frequency
     
     # 2. Print the extracted values (as requested)
-        print(f"DEBUG: Retrieved Job Metadata for ==============>>>>>>>>>>>>>>>{job_id}: Epochs =====>>>>{epochs}, Frequency  =====>>>>>{frequency}")
+        print(f"DEBUG: Retrieved Job Metadata for ===========>>>>>>>>>>{job_id}: Epochs =====>>>>{epochs}, Frequency  =====>>>>>{frequency}")
     
     except Exception as e:
 
@@ -246,6 +243,21 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                             "new_checkpoints": new_checkpoints
                         }
                                          # 🔹 Write event to Cassandra
+                        # Collect details for logging
+                        log_details = []
+                        for cp in new_checkpoints:
+
+                            relative_path = cp.get("relative_to_job", "N/A")
+                            full_path = cp.get("path", "")
+                            
+                            # Extract the checkpoint number (e.g., '066') using a simple string split
+                            # Assumes the format is always 'model_XXX.pth'
+                            checkpoint_number = full_path.split('model_')[-1].split('.pth')[0] if 'model_' in full_path else 'N/A'
+                            
+                            log_details.append(f"RelPath: {relative_path}, CKPT Num: {checkpoint_number}")
+
+                        # Print the collected details
+                        print(f"[{datetime.now()}] ℹ️ New Checkpoints Details ========>>>>>>>: {'; '.join(log_details)}", flush=True)
                         try:
                             session.execute(
                                 
