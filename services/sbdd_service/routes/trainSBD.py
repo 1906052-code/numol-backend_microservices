@@ -172,7 +172,6 @@ INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 # ==========================================
 #          POLLER / STREAM GENERATOR
 # ==========================================
-
 async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycles: int = 120):
          
     cql_to_get_epochs_saveFreq = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
@@ -205,7 +204,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
            detail=f"Database error while fetching job metadata: {e}"
          )
 
-# Now pass these values to the generator
+    # Now pass these values to the generator
 
 
     """
@@ -213,6 +212,8 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
     """
     last_count = 0
     endpoint = f"{INTERNAL_TRAINING_SERVICE_HOST}/jobs/{job_id}/checkpoints"
+    # New flag to track if the final checkpoint has been found
+    final_checkpoint_found = False 
 
     print(f"[{datetime.now()}] 🚀 SSE Stream started for job {job_id}")
     print(f"[{datetime.now()}] 🔁 Polling every {interval} sec for max {max_cycles} cycles (or until completion/error).")
@@ -249,10 +250,25 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
 
                             relative_path = cp.get("relative_to_job", "N/A")
                             full_path = cp.get("path", "")
-                            
-                            # Extract the checkpoint number (e.g., '066') using a simple string split
-                            # Assumes the format is always 'model_XXX.pth'
-                            checkpoint_number = full_path.split('model_')[-1].split('.pth')[0] if 'model_' in full_path else 'N/A'
+
+                            checkpoint_number = 'N/A'
+                            if 'model_' in full_path:
+                                # 1. Extract the string '070'
+                                checkpoint_num_str = full_path.split('model_')[-1].split('.pth')[0]
+                                try:
+                                    # 2. Convert to integer to drop leading zeros, then back to string
+                                    checkpoint_int = int(checkpoint_num_str)
+                                    checkpoint_number = str(checkpoint_int)
+                                    
+                                    # --- NEW LOGIC: Check for final checkpoint ---
+                                    if checkpoint_int == epochs:
+                                        print(f"[{datetime.now()}] 🎉 FINAL CHECKPOINT FOUND! Checkpoint: {checkpoint_int}, Target Epochs: {epochs}", flush=True)
+                                        final_checkpoint_found = True
+                                    # ---------------------------------------------
+
+                                except ValueError:
+                                    # Handle case where the extracted part is not a valid number
+                                    checkpoint_number = 'N/A' 
                             
                             log_details.append(f"RelPath: {relative_path}, CKPT Num: {checkpoint_number}")
 
@@ -286,6 +302,13 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                         
                         last_count = current
                         print(f"[{datetime.now()}] ✅ Cycle {cycle}: Sent {current - last_count} new checkpoints.")
+                        
+                        # --- NEW LOGIC: Stop streaming after sending the final checkpoint ---
+                        if final_checkpoint_found:
+                            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'completed', 'detail': f'Final checkpoint (Epoch {epochs}) found and streamed.'})}\n\n"
+                            print(f"[{datetime.now()}] ⏹️ Final checkpoint found. Stopping stream for job {job_id}.")
+                            return # Exit the generator
+                        # --------------------------------------------------------------------
                     
                     else:
                         # Send a 'keep-alive' or status update for no new data
@@ -311,13 +334,16 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
             return # Exit the generator
 
         if cycle < max_cycles:
-            await asyncio.sleep(interval)
+            # Only wait if we haven't found the final checkpoint yet
+            if not final_checkpoint_found:
+                await asyncio.sleep(interval)
+            else:
+                # Break out of the loop immediately if the final checkpoint was just found
+                break 
         else:
             # Final message after max cycles are reached
             yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'polling_stopped', 'detail': 'Max polling cycles reached'})}\n\n"
             print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id} after {max_cycles} cycles.")
-
-
 # ==========================================
 #          API STREAMING ENDPOINT
 # ==========================================
