@@ -172,6 +172,7 @@ INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 # ==========================================
 #          POLLER / STREAM GENERATOR
 # ==========================================
+
 async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycles: int = 120):
          
     cql_to_get_epochs_saveFreq = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
@@ -255,6 +256,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                             if 'model_' in full_path:
                                 # 1. Extract the string '070'
                                 checkpoint_num_str = full_path.split('model_')[-1].split('.pth')[0]
+                                print("checkpoint_num_str ====================>>>>>>>>>> ",checkpoint_num_str)
                                 try:
                                     # 2. Convert to integer to drop leading zeros, then back to string
                                     checkpoint_int = int(checkpoint_num_str)
@@ -344,6 +346,9 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
             # Final message after max cycles are reached
             yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'polling_stopped', 'detail': 'Max polling cycles reached'})}\n\n"
             print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id} after {max_cycles} cycles.")
+
+
+
 # ==========================================
 #          API STREAMING ENDPOINT
 # ==========================================
