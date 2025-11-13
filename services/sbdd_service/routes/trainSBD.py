@@ -169,184 +169,186 @@ async def train_model(
 # --- Internal Service Constants ---
 INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 
-# ==========================================
-#          POLLER / STREAM GENERATOR
-# ==========================================
-
 async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycles: int = 120):
-         
-    cql_to_get_epochs_saveFreq = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
+
+    # -----------------------------
+    # GET EPOCHS + SAVING FREQ
+    # -----------------------------
+    cql = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id=%s"
+
     try:
-        
-       # Assuming 'session' is available globally or passed in context
-        result = session.execute(cql_to_get_epochs_saveFreq, (UUID(job_id),)) 
-        row = result.one() 
-    
+        row = session.execute(cql, (UUID(job_id),)).one()
         if not row:
-
             raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Job ID '{job_id}' not found in sbdd_training_data."
+                status_code=404,
+                detail=f"Job {job_id} not found."
             )
-        
-    # Extract the values
-        epochs = row.num_of_epochs 
+
+        epochs = row.num_of_epochs
         frequency = row.frequency
-    
-    # 2. Print the extracted values (as requested)
-        print(f"DEBUG: Retrieved Job Metadata for ===========>>>>>>>>>>{job_id}: Epochs =====>>>>{epochs}, Frequency  =====>>>>>{frequency}")
-    
+
     except Exception as e:
-
-    # Handle database or UUID conversion errors
-        print(f"ERROR: Failed to retrieve job metadata for {job_id}. Exception: {e}")
         raise HTTPException(
-           status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-           detail=f"Database error while fetching job metadata: {e}"
-         )
+            status_code=500,
+            detail=f"DB error reading metadata: {e}"
+        )
 
-    # Now pass these values to the generator
-
-
-    """
-    Asynchronous generator that polls the internal service and yields SSE messages.
-    """
-    last_count = 0
     endpoint = f"{INTERNAL_TRAINING_SERVICE_HOST}/jobs/{job_id}/checkpoints"
-    # New flag to track if the final checkpoint has been found
-    final_checkpoint_found = False 
+    final_checkpoint_found = False
 
-    print(f"[{datetime.now()}] 🚀 SSE Stream started for job {job_id}")
-    print(f"[{datetime.now()}] 🔁 Polling every {interval} sec for max {max_cycles} cycles (or until completion/error).")
+    # -----------------------------
+    # RESTORE LAST_COUNT (fix #1)
+    # -----------------------------
+    try:
+        q = """
+        SELECT total_checkpoints FROM sbdd_checkpoints
+        WHERE job_id=%s ORDER BY cycle DESC LIMIT 1
+        """
+        r = session.execute(q, (UUID(job_id),)).one()
+        last_count = r.total_checkpoints if r else 0
 
+    except:
+        last_count = 0
+
+    print(f"[RESUME] last_count={last_count}")
+
+    # -----------------------------
+    # POLLING LOOP
+    # -----------------------------
     for cycle in range(1, max_cycles + 1):
+
         try:
-            # Check if the client disconnected (important for long-running streams)
-            # This logic is more complex in Starlette/FastAPI, but generally handled by
-            # the surrounding StreamingResponse when the generator raises an error or stops.
-
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                res = await client.get(endpoint)
-
-                if res.status_code == 200:
-                    data = res.json()
-                    latest_list = data.get("latest", [])
-                    current = len(latest_list)
-
-                    if current > last_count:
-                        new_checkpoints = latest_list[last_count:]
-                        
-                        # Data to send to the client
-                        update_msg = {
-                            "job_id": job_id,
-                            "cycle": cycle,
-                            "new_checkpoints_count": current - last_count,
-                            "total_checkpoints": current,
-                            "new_checkpoints": new_checkpoints
-                        }
-                                         # 🔹 Write event to Cassandra
-                        # Collect details for logging
-                        log_details = []
-                        for cp in new_checkpoints:
-
-                            relative_path = cp.get("relative_to_job", "N/A")
-                            full_path = cp.get("path", "")
-
-                            checkpoint_number = 'N/A'
-                            if 'model_' in full_path:
-                                # 1. Extract the string '070'
-                                checkpoint_num_str = full_path.split('model_')[-1].split('.pth')[0]
-                                print("checkpoint_num_str ====================>>>>>>>>>> ",checkpoint_num_str)
-                                try:
-                                    # 2. Convert to integer to drop leading zeros, then back to string
-                                    checkpoint_int = int(checkpoint_num_str)
-                                    checkpoint_number = str(checkpoint_int)
-                                    
-                                    # --- NEW LOGIC: Check for final checkpoint ---
-                                    if checkpoint_int == epochs:
-                                        print(f"[{datetime.now()}] 🎉 FINAL CHECKPOINT FOUND! Checkpoint: {checkpoint_int}, Target Epochs: {epochs}", flush=True)
-                                        final_checkpoint_found = True
-                                    # ---------------------------------------------
-
-                                except ValueError:
-                                    # Handle case where the extracted part is not a valid number
-                                    checkpoint_number = 'N/A' 
-                            
-                            log_details.append(f"RelPath: {relative_path}, CKPT Num: {checkpoint_number}")
-
-                        # Print the collected details
-                        print(f"[{datetime.now()}] ℹ️ New Checkpoints Details ========>>>>>>>: {'; '.join(log_details)}", flush=True)
-                        try:
-                            session.execute(
-                                
-                               """
-                               INSERT INTO SBDD_checkpoints (
-                                job_id, cycle, event_time, new_checkpoints_count,
-                                total_checkpoints, new_checkpoints
-                               ) VALUES (%s, %s, toTimestamp(now()), %s, %s, %s)
-                               """,
-                               (
-                                  UUID(job_id),
-                                  cycle,
-                                  update_msg["new_checkpoints_count"],
-                                  update_msg["total_checkpoints"],
-                                  json.dumps(update_msg["new_checkpoints"]),
-                               ),
-                            )
-                     
-                            print(f"[{datetime.now()}] 💾 Stored cycle {cycle} for job {job_id} in SBDD_checkpoints.", flush=True)
-                        except Exception as db_e:
-                            print(f"[{datetime.now()}] ⚠️ Cassandra insert failed for cycle {cycle}: {db_e}", flush=True)
-
-                        
-                        # **YIELD in SSE format: data: <JSON>\n\n**
-                        yield f"data: {json.dumps(update_msg)}\n\n"
-                        
-                        last_count = current
-                        print(f"[{datetime.now()}] ✅ Cycle {cycle}: Sent {current - last_count} new checkpoints.")
-                        
-                        # --- NEW LOGIC: Stop streaming after sending the final checkpoint ---
-                        if final_checkpoint_found:
-                            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'completed', 'detail': f'Final checkpoint (Epoch {epochs}) found and streamed.'})}\n\n"
-                            print(f"[{datetime.now()}] ⏹️ Final checkpoint found. Stopping stream for job {job_id}.")
-                            return # Exit the generator
-                        # --------------------------------------------------------------------
-                    
-                    else:
-                        # Send a 'keep-alive' or status update for no new data
-                        yield f"data: {json.dumps({'job_id': job_id, 'status': 'no_change', 'total_checkpoints': current})}\n\n"
-                        print(f"[{datetime.now()}] ⏳ Cycle {cycle}: No new checkpoints (total {current}).")
-
-                elif res.status_code == 404:
-                    # Job finished or not found on the internal service
-                    yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'completed_or_not_found', 'detail': res.text})}\n\n"
-                    print(f"[{datetime.now()}] ⏹️ Job {job_id} status 404/Complete. Closing stream.")
-                    return # Exit the generator
-                
-                else:
-                    # Internal Service Error (4xx, 5xx)
-                    yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'error': f'Internal service returned status {res.status_code}', 'detail': res.text})}\n\n"
-                    print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: HTTP {res.status_code} - {res.text}. Closing stream.")
-                    return # Exit the generator
+            async with httpx.AsyncClient(timeout=60) as client:
+                resp = await client.get(endpoint)
 
         except httpx.RequestError as e:
-            # Connection error (e.g., service is down or unreachable)
-            yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'error': 'Connection to training service failed.', 'detail': str(e)})}\n\n"
-            print(f"[{datetime.now()}] ❌ Connection Error: {e}. Closing stream.")
-            return # Exit the generator
+            yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
+            return
 
-        if cycle < max_cycles:
-            # Only wait if we haven't found the final checkpoint yet
-            if not final_checkpoint_found:
-                await asyncio.sleep(interval)
+        if resp.status_code == 200:
+            body = resp.json()
+            latest = body.get("latest", [])
+            current = len(latest)
+
+            # ----------------------------------
+            # NEW CHECKPOINTS ARRIVED
+            # ----------------------------------
+            if current > last_count:
+
+                new = latest[last_count:]
+
+                # prepare event data
+                update_msg = {
+                    "job_id": job_id,
+                    "cycle": cycle,
+                    "new_checkpoints_count": current - last_count,
+                    "total_checkpoints": current,
+                    "new_checkpoints": new,
+                }
+
+                # ----------------------------------
+                # PARSE & DETECT FINAL CHECKPOINT
+                # ----------------------------------
+                for cp in new:
+                    full_path = cp.get("path", "")
+                    checkpoint_int = -1
+
+                    if "model_" in full_path:
+                        try:
+                            num_str = full_path.split("model_")[-1].split(".pth")[0]
+                            checkpoint_int = int(num_str)
+                        except:
+                            checkpoint_int = -1
+
+                        # FIX #2 (CORRECT POSITION)
+                        if checkpoint_int == epochs:
+                            print(f"FINAL EPOCH {epochs} FOUND for {job_id}")
+                            final_checkpoint_found = True
+
+                            payload = {
+                                "job_id": job_id,
+                                "status": "training_completed",
+                                "checkpoint": checkpoint_int,
+                                "epochs": epochs,
+                                "timestamp": str(datetime.now())
+                            }
+
+                            try:
+                                await send_kafka_message(
+                                    topic="sbdd.final.checkpoint",
+                                    key=str(job_id),
+                                    value=payload
+                                )
+                            except Exception as e:
+                                print(f"Kafka error: {e}")
+
+                # ----------------------------------
+                # SAVE TO DB
+                # ----------------------------------
+                try:
+                    session.execute(
+                        """
+                        INSERT INTO SBDD_checkpoints (
+                            job_id, cycle, event_time, new_checkpoints_count,
+                            total_checkpoints, new_checkpoints
+                        ) VALUES (%s, %s, toTimestamp(now()), %s, %s, %s)
+                        """,
+                        (
+                            UUID(job_id),
+                            cycle,
+                            update_msg["new_checkpoints_count"],
+                            update_msg["total_checkpoints"],
+                            json.dumps(new),
+                        )
+                    )
+                except Exception as e:
+                    print(f"Cassandra insert error: {e}")
+
+                # ----------------------------------
+                # SEND EVENT TO CLIENT
+                # ----------------------------------
+                yield f"data: {json.dumps(update_msg)}\n\n"
+
+                # FIX #3 — MUST update BEFORE printing
+                delta = current - last_count
+                last_count = current
+                print(f"[CYCLE {cycle}] Sent {delta} new checkpoints.")
+
+                # ----------------------------------
+                # STOP STREAM IMMEDIATELY
+                # ----------------------------------
+                if final_checkpoint_found:
+                    yield (
+                        "event: job_status\n"
+                        f"data: {json.dumps({'job_id': job_id, 'status': 'completed'})}\n\n"
+                    )
+                    return  # IMMEDIATE EXIT
+
             else:
-                # Break out of the loop immediately if the final checkpoint was just found
-                break 
-        else:
-            # Final message after max cycles are reached
-            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'polling_stopped', 'detail': 'Max polling cycles reached'})}\n\n"
-            print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id} after {max_cycles} cycles.")
+                # No new checkpoints
+                yield f"data: {json.dumps({'job_id': job_id, 'status': 'no_change'})}\n\n"
 
+        elif resp.status_code == 404:
+            yield f"event: job_status\ndata: {json.dumps({'status': 'completed_or_not_found'})}\n\n"
+            return
+
+        else:
+            yield f"event: error\ndata: {json.dumps({'error': resp.text})}\n\n"
+            return
+
+        # sleep if still running
+        if not final_checkpoint_found:
+            await asyncio.sleep(interval)
+        else:
+            return
+
+    # ----------------------------------
+    # MAX CYCLES EXIT
+    # ----------------------------------
+    yield (
+        "event: job_status\n"
+        f"data: {json.dumps({'job_id': job_id, 'status': 'polling_stopped'})}\n\n"
+    )
 
 
 # ==========================================
