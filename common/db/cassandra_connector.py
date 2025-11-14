@@ -120,6 +120,18 @@ SCHEMA_DEFINITIONS = {
         PRIMARY KEY (experiment_id, sbdd_id)
     ) WITH CLUSTERING ORDER BY (sbdd_id DESC);
     """,
+
+    # /app/common/db/cassandra_connector.py (within SCHEMA_DEFINITIONS)
+    # 🎯 Final Checkpoint State Table (New table for single row storage)
+    "sbdd_checkpoint_job_final_state": """
+    CREATE TABLE IF NOT EXISTS sbdd_checkpoint_job_final_state (
+        job_id uuid PRIMARY KEY,
+        final_cycle int,
+        event_time timestamp,
+        total_checkpoints_found int,
+        all_checkpoints text 
+    );
+    """,
 }
 
 
