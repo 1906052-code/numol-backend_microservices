@@ -296,7 +296,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                         if final_checkpoint_found:
                             all_relative_paths = [cp["relative_to_job"] for cp in all_checkpoints_accumulated]
                            # 3. Perform the single database insert/update with ALL data
-                            all_path = [cp["path"] for cp in all_path_accumulated]
+                            all_path = [cp["path"] for cp in all_checkpoints_accumulated]
 
                             final_data_to_store = {
 
@@ -330,6 +330,22 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                 )
                                 
                                 print(f"[{datetime.now()}] 💾 Stored final state for job {job_id} in sbdd_job_final_state.", flush=True)
+                                final_event = {
+                                    "job_id": job_id,
+                                    "status": "completed",
+                                    "final_state": final_data_to_store,
+                                    "checkpoint": epochs,
+                                    "timestamp": str(datetime.now())
+                                    }
+
+                                try:
+                                    send_kafka_message(
+                                        topic="sbdd.final.checkpoint",
+                                        message=final_event
+                                    )
+                                    print(f"[KAFKA] 🔥 Final checkpoint event sent for job {job_id}")
+                                except Exception as kerr:
+                                    print(f"[KAFKA] ❌ Failed to send final checkpoint event: {kerr}")
                                 
                             except Exception as db_e:
                                 print(f"[{datetime.now()}] ⚠️ Cassandra FINAL insert failed: {db_e}", flush=True)
@@ -411,32 +427,3 @@ async def stream_checkpoints_for_job(job_id: str):
     )
 
 
-# ==========================================
-#          API STREAMING ENDPOINT
-# ==========================================
-
-@router.get("/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
-async def stream_checkpoints_for_job(job_id: str):
-    """
-    Establishes a long-lived connection to stream checkpoint updates 
-    using Server-Sent Events (SSE).
-    """
-    try:
-        UUID(job_id)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Job ID '{job_id}' is not a valid UUID format."
-        )
-
-    # Return the StreamingResponse, passing the generator function
-    return StreamingResponse(
-        checkpoint_event_generator(job_id), 
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-            "Transfer-Encoding": "chunked",
-        },
-    )

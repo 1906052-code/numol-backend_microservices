@@ -122,7 +122,7 @@ SCHEMA_DEFINITIONS = {
     """,
 
     # /app/common/db/cassandra_connector.py (within SCHEMA_DEFINITIONS)
-    # 🎯 Final Checkpoint State Table (New table for single row storage)
+    #  Final Checkpoint State Table (New table for single row storage)
     "sbdd_checkpoint_job_final_state": """
     CREATE TABLE IF NOT EXISTS sbdd_checkpoint_job_final_state (
         job_id uuid PRIMARY KEY,

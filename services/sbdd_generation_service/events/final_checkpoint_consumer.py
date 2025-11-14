@@ -5,7 +5,7 @@ from datetime import datetime
 def start_kafka_listener():
     consumer = KafkaConsumer(
         "sbdd.final.checkpoint",
-        bootstrap_servers=["10.10.110.21:9092"],
+        bootstrap_servers=["kafka:9092"],
         value_deserializer=lambda v: json.loads(v.decode("utf-8")),
         auto_offset_reset="earliest",
         enable_auto_commit=True,
@@ -15,20 +15,16 @@ def start_kafka_listener():
     print("[KAFKA] 🟢 Listening for final checkpoint events...")
 
     for msg in consumer:
+        
         data = msg.value
-        job_id = data.get("job_id")
 
-        print(
-            f"""
-===============================
-🔥 EVENT RECEIVED BY SBDD_GENERATION
-Job ID: {job_id}
-Status: {data.get('status')}
-Checkpoint: {data.get('checkpoint')}
-Timestamp: {data.get('timestamp')}
-===============================
-            """
-        )
+        print("\n============ FINAL EVENT RECEIVED ============")
+        print("JOB ID       :", data.get("job_id"))
+        print("STATUS       :", data.get("status"))
+        print("TIMESTAMP    :", data.get("timestamp"))
+    
+        final = data.get("final_state", {})
+        print("FINAL STATE  :", json.dumps(final, indent=4))
+        print("==============================================\n")
 
-        # 🔥 Now trigger the generation task
-        trigger_generation(job_id)
+
