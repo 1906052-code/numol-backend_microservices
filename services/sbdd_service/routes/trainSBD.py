@@ -315,8 +315,8 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                      """
                                     INSERT INTO sbdd_checkpoint_job_final_state (
                                     job_id, final_cycle, event_time, total_checkpoints_found, 
-                                    all_checkpoints,paths
-                                    ) VALUES (%s, %s, toTimestamp(now()), %s, %s)
+                                    all_checkpoints,path
+                                    ) VALUES (%s, %s, toTimestamp(now()), %s, %s, %s)
                                     """,
                                     (
 
@@ -325,7 +325,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                         final_data_to_store["total_checkpoints_found"],
                                             # Serialize the new, clean list of strings
                                         json.dumps(final_data_to_store["checkpoints"]), 
-                                        json.dumps(final_data_to_store["paths"]),
+                                        json.dumps(final_data_to_store["path"]),
                                      ),
                                 )
                                 

@@ -5,12 +5,13 @@ from datetime import datetime
 def start_kafka_listener():
     consumer = KafkaConsumer(
         "sbdd.final.checkpoint",
-        bootstrap_servers=["kafka:9092"],
+        bootstrap_servers=["9092"],   # adjust if needed
         value_deserializer=lambda v: json.loads(v.decode("utf-8")),
         auto_offset_reset="earliest",
-        enable_auto_commit=True,
-        group_id="sbdd_generation_group"
+        enable_auto_commit=False,               # prevent skipping messages
+        group_id="sbdd_generation_group_v2"
     )
+
 
     print("[KAFKA] 🟢 Listening for final checkpoint events...")
 

@@ -1,52 +1,3 @@
-# # /app/common/db/cassandra_connector.py
-
-# from cassandra.cluster import Cluster
-# # Add time module if not present
-# import os, time 
-
-# # Ensure CASSANDRA_HOST is correctly set to 'cassandra' (the service name)
-# CASSANDRA_HOST = os.getenv("CASSANDRA_HOST", "cassandra") 
-# CASSANDRA_KEYSPACE = os.getenv("CASSANDRA_KEYSPACE", "numol_users") 
-# MAX_RETRIES = 60 # Retry for up to 60 attempts (e.g., 5 minutes at 5-second intervals)
-# RETRY_DELAY = 5  # 5 seconds
-
-# def get_cassandra_session():
-#     cluster = Cluster([CASSANDRA_HOST]) 
-#     session = None
-
-#     for attempt in range(1, MAX_RETRIES + 1):
-#         try:
-#             # Connect to the cluster (this is the step that usually takes time)
-#             session = cluster.connect()
-            
-#             # Try to set the keyspace
-#             session.set_keyspace(CASSANDRA_KEYSPACE)
-            
-#             print(f"✅ Connected to Cassandra keyspace: {CASSANDRA_KEYSPACE} on attempt {attempt}")
-#             return session
-            
-#         except Exception as e:
-#             if attempt < MAX_RETRIES:
-#                 # Use time.sleep for synchronous startup delay
-#                 print(f"❌ Cassandra not ready (attempt {attempt}/{MAX_RETRIES}): {e}. Retrying in {RETRY_DELAY}s...")
-#                 time.sleep(RETRY_DELAY) 
-#             else:
-#                 # If all retries fail, raise the final exception
-#                 raise Exception(f"Failed to connect to Cassandra after {MAX_RETRIES} retries") from e
-
-# # NOTE: If your application uses separate threads or processes for initial connection, 
-# # you might need to ensure 'time.sleep' is not blocking other critical startup tasks.
-
-
-
-
-
-
-
-
-
-# =============================schema auto generation================================
-
 # /app/common/db/cassandra_connector.py
 
 from cassandra.cluster import Cluster
@@ -61,8 +12,8 @@ import os, time
 
 CASSANDRA_HOST = os.getenv("CASSANDRA_HOST", "cassandra")
 CASSANDRA_KEYSPACE = os.getenv("CASSANDRA_KEYSPACE", "numol_users")
-MAX_RETRIES = 60      # Retry up to 5 minutes
-RETRY_DELAY = 5       # Seconds between retries
+MAX_RETRIES = 60      # 5 minutes
+RETRY_DELAY = 5       # retry interval
 
 
 # =====================================================================
@@ -78,6 +29,37 @@ SCHEMA_DEFINITIONS = {
         created_at timestamp
     );
     """,
+
+    "projects": """
+    CREATE TABLE IF NOT EXISTS projects (
+        project_id uuid,
+        owner_id text,
+        project_name text,
+        project_description text,
+        status text,
+        created_at timestamp,
+        updated_at timestamp,
+        PRIMARY KEY (owner_id, project_name)
+    );
+    """,
+
+    "users": """
+    CREATE TABLE IF NOT EXISTS users (
+        email text PRIMARY KEY,
+        name text,
+        password text,
+        created_at timestamp
+    );
+    """,
+
+    "otps": """
+    CREATE TABLE IF NOT EXISTS otps (
+        email text PRIMARY KEY,
+        otp_code text,
+        expires_at timestamp
+    );
+    """,
+
 
     "sbdd_checkpoints": """
     CREATE TABLE IF NOT EXISTS sbdd_checkpoints (
@@ -100,7 +82,21 @@ SCHEMA_DEFINITIONS = {
     );
     """,
 
-    # 🧬 Pocket Prediction Results Table
+    "experiments": """
+    CREATE TABLE IF NOT EXISTS experiments (
+        experiment_id uuid,
+        project_id uuid,
+        owner_id text,
+        experiment_name text,
+        experiment_description text,
+        status text,
+        created_at timestamp,
+        updated_at timestamp,
+        PRIMARY KEY (project_id, experiment_name)
+    );
+    """,
+
+
     "sbdd_pocket_prediction": """
     CREATE TABLE IF NOT EXISTS sbdd_pocket_prediction (
         experiment_id uuid,
@@ -121,22 +117,41 @@ SCHEMA_DEFINITIONS = {
     ) WITH CLUSTERING ORDER BY (sbdd_id DESC);
     """,
 
-    # /app/common/db/cassandra_connector.py (within SCHEMA_DEFINITIONS)
-    #  Final Checkpoint State Table (New table for single row storage)
     "sbdd_checkpoint_job_final_state": """
     CREATE TABLE IF NOT EXISTS sbdd_checkpoint_job_final_state (
         job_id uuid PRIMARY KEY,
         final_cycle int,
         event_time timestamp,
         total_checkpoints_found int,
-        all_checkpoints text 
+        all_checkpoints text,
+        path text
     );
     """,
 }
 
 
 # =====================================================================
-#                 AUTO-SCHEMA CREATION FUNCTION
+#                 KEYSPACE CREATION BEFORE SETTING
+# =====================================================================
+
+def ensure_keyspace_exists(cluster):
+    """Create the keyspace if missing."""
+    try:
+        session = cluster.connect()
+        keyspace_query = f"""
+        CREATE KEYSPACE IF NOT EXISTS {CASSANDRA_KEYSPACE}
+        WITH replication = {{ 'class': 'SimpleStrategy', 'replication_factor': 1 }};
+        """
+        session.execute(keyspace_query)
+        print(f"✅ Keyspace '{CASSANDRA_KEYSPACE}' ensured to exist.", flush=True)
+        session.shutdown()
+    except Exception as e:
+        print(f"❌ Failed to ensure keyspace exists: {e}", flush=True)
+        raise
+
+
+# =====================================================================
+#                 TABLE CREATION FUNCTION
 # =====================================================================
 
 def ensure_all_tables_exist(session):
@@ -148,7 +163,7 @@ def ensure_all_tables_exist(session):
             session.execute(stmt)
             print(f"✅ Table '{table_name}' ensured to exist.", flush=True)
         except Exception as e:
-            print(f"❌ CRITICAL ERROR: Failed to create table '{table_name}'. Exception: {e}", flush=True)
+            print(f"❌ ERROR: Failed to create table '{table_name}': {e}", flush=True)
             raise
 
 
@@ -157,100 +172,86 @@ def ensure_all_tables_exist(session):
 # =====================================================================
 
 def _should_uuidify(query: str, val):
-    """
-    Decide whether a value should be converted to UUID.
-    We only convert if:
-      - the value looks like a UUID string (xxxxx-xxxx-xxxx-xxxx-xxxxxx)
-      - AND the query mentions a UUID-based column or table
-    """
-    # Skip non-strings right away
     if not isinstance(val, str):
         return False
-
-    # Quick check: does it look like a UUID pattern?
     if len(val) != 36 or val.count("-") != 4:
         return False
 
     query_lower = query.lower()
-
-    # Tables/columns that actually use UUIDs
-    uuid_tables = ["sbdd_training_data", "sbdd_checkpoints", "sbdd_results", "sbdd_pocket_prediction"]
+    uuid_tables = ["sbdd_training_data", "sbdd_checkpoints", "sbdd_results", "sbdd_pocket_prediction" , "experiments"]
     uuid_columns = ["job_id", "sbdd_id", "experiment_id", "uuid"]
 
-    # Convert only if the query refers to one of those
-    if any(table in query_lower for table in uuid_tables) or any(col in query_lower for col in uuid_columns):
-        return True
-
-    return False
+    return any(t in query_lower for t in uuid_tables) or any(c in query_lower for c in uuid_columns)
 
 
 # =====================================================================
-#                  MAIN CONNECTION + PATCHED EXECUTE
+#             MAIN SESSION CREATION + AUTO-SETUP
 # =====================================================================
 
 def get_cassandra_session():
     """
-    Connect to Cassandra, set keyspace, ensure all schemas exist,
-    and patch session.execute() to safely handle UUID conversions.
+    Connect to Cassandra, create keyspace, set keyspace,
+    create tables, and wrap execute().
     """
     cluster = Cluster([CASSANDRA_HOST])
-    session = None
 
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            # ---------------- CONNECT ----------------
-            session = cluster.connect()
-            session.set_keyspace(CASSANDRA_KEYSPACE)
-            print(f"✅ Connected to Cassandra keyspace: {CASSANDRA_KEYSPACE} on attempt {attempt}", flush=True)
+            print(f"⏳ Attempt {attempt}/{MAX_RETRIES} connecting to Cassandra...", flush=True)
 
-            # ---------------- SCHEMA SETUP ----------------
+            # ---------------- CREATE KEYSPACE FIRST ----------------
+            ensure_keyspace_exists(cluster)
+
+            # ---------------- CONNECT TO KEYSPACE ----------------
+            session = cluster.connect(CASSANDRA_KEYSPACE)
+            print(f"✅ Connected to Cassandra keyspace: {CASSANDRA_KEYSPACE}", flush=True)
+
+            # ---------------- CREATE TABLES ----------------
             ensure_all_tables_exist(session)
 
             # ---------------- PATCH EXECUTE ----------------
             _orig_execute = session.execute
 
             def execute_with_smart_uuid_fix(query, parameters=None, *args, **kwargs):
-                """
-                Wrap session.execute to selectively convert UUID-like strings
-                to UUID objects only for queries involving UUID columns.
-                """
                 try:
                     if parameters:
+                        # list/tuple
                         if isinstance(parameters, (list, tuple)):
-                            converted = []
+                            params = []
                             for p in parameters:
                                 if _should_uuidify(query, p):
                                     try:
                                         p = UUID(p)
-                                    except Exception:
+                                    except:
                                         pass
-                                converted.append(p)
-                            parameters = tuple(converted)
+                                params.append(p)
+                            parameters = tuple(params)
+
+                        # dict
                         elif isinstance(parameters, dict):
                             for k, v in parameters.items():
                                 if _should_uuidify(query, v):
                                     try:
                                         parameters[k] = UUID(v)
-                                    except Exception:
+                                    except:
                                         pass
 
                     stmt = SimpleStatement(query, consistency_level=ConsistencyLevel.QUORUM)
                     return _orig_execute(stmt, parameters, *args, **kwargs)
 
                 except Exception as e:
-                    print(f"  Cassandra execute_with_smart_uuid_fix ERROR: {e}", flush=True)
+                    print(f"❌ Query execution error: {e}", flush=True)
                     print(f"   Query: {query}", flush=True)
                     print(f"   Params: {parameters}", flush=True)
                     raise
 
             session.execute = execute_with_smart_uuid_fix
-            print("⚙️  Cassandra session patched: selective UUID conversion enabled.", flush=True)
 
+            print("⚙️ Cassandra session ready with UUID auto-conversion.\n", flush=True)
             return session
 
         except Exception as e:
-            if attempt < MAX_RETRIES:
-                print(f"⚠️ Cassandra not ready (attempt {attempt}/{MAX_RETRIES}): {e}. Retrying in {RETRY_DELAY}s...", flush=True)
-                time.sleep(RETRY_DELAY)
-            else:
-                raise Exception(f" Failed to connect to Cassandra after {MAX_RETRIES} retries.") from e
+            print(f"⚠️ Cassandra not ready (attempt {attempt}): {e}", flush=True)
+            time.sleep(RETRY_DELAY)
+
+    raise Exception(f"❌ Failed to connect to Cassandra after {MAX_RETRIES} retries.")
