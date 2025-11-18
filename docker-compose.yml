@@ -1,19 +1,160 @@
+# services:
+#   # --- Zookeeper ---
+#   zookeeper:
+#     image: confluentinc/cp-zookeeper:7.4.1
+#     container_name: zookeeper
+#     environment:
+#       ZOOKEEPER_CLIENT_PORT: 2181
+#     ports:
+#       - "22181:2181"    # host 22181 → container 2181
+#     healthcheck:
+#       test: ["CMD", "nc", "-z", "localhost", "2181"]
+#       interval: 10s
+#       timeout: 10s
+#       retries: 5
+
+#   # --- Kafka ---
+#   kafka:
+#     image: confluentinc/cp-kafka:7.4.1
+#     container_name: kafka
+#     depends_on:
+#       zookeeper:
+#         condition: service_healthy
+#     environment:
+#       KAFKA_BROKER_ID: 1
+#       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+#       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+#       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+#       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+#       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+#     # internal network only, no need to publish 9092 unless testing from host
+#     # ports:
+#     #   - "29092:9092"
+
+#   # --- Cassandra ---
+#   cassandra:
+#     image: cassandra:4.1
+#     container_name: cassandra
+#     ports:
+#       - "9042:9042"
+#     volumes:
+#       - cassandra_data:/var/lib/cassandra
+#       - ./cassandra/init.cql:/docker-entrypoint-initdb.d/init.cql   # 👈 auto-run script
+#     environment:
+#       - CASSANDRA_CLUSTER_NAME=MeraiCluster
+#     healthcheck:
+#       test: ["CMD", "cqlsh", "-e", "describe keyspaces"]
+#       interval: 20s
+#       timeout: 10s
+#       retries: 10
+
+#   # --- User Service (FastAPI + Kafka producer) ---
+#   user_service:
+#     build:
+#       context: .                               # root so it can copy /common
+#       dockerfile: services/user_service/Dockerfile
+#     depends_on:
+#       cassandra:
+#         condition: service_healthy
+#       kafka:
+#         condition: service_started
+#     env_file:
+#       - .env
+#     ports:
+#       - "8001:8000"
+
+#   # --- Project Service (FastAPI + Kafka producer) ---
+#   project_service: #  
+#     build:
+#       context: .
+#       dockerfile: services/project_service/Dockerfile #  
+#     depends_on:
+#       cassandra:
+#         condition: service_healthy
+#       kafka:
+#         condition: service_started
+#     env_file:
+#       - .env
+#     ports:
+#       - "8002:8000" # 👈 Assigned to host port 8002 (User Service is using the POD 8001)
+
+  
+#   # --- SBDD Service (FastAPI) ---
+#   sbdd_service:
+#     build:
+#       context: .       # root so it can copy /common
+#       dockerfile: services/sbdd_service/Dockerfile
+#     depends_on:
+#       cassandra:
+#         condition: service_healthy
+#       kafka:
+#         condition: service_started
+#     env_file:
+#       - .env  # Assuming you have an .env file
+#     ports:
+#       - "8003:8000" # 👈 Assigned to host port 8003
+
+
+#   # --- SBDD Predictor Service (FastAPI) ---
+#   sbdd_generation_service:
+#     build:
+#       context: .                               # root so it can copy /common
+#       dockerfile: services/sbdd_generation_service/Dockerfile
+#     depends_on:
+#       cassandra:
+#         condition: service_healthy
+#       kafka:
+#         condition: service_started
+#     env_file:
+#       - .env  # Assuming you have an .env file
+#     ports:
+#       - "8006:8000" # 👈 Assigned to host port 8006
+# # ... (rest of the services)
+
+
+# # --- Locust Service (CORRECTLY INDENTED) ---
+#   locust:
+#     image: locustio/locust
+#     ports:
+#       - "8089:8089"
+#     volumes:
+#       - ./locust:/home/locust
+#       - ./common:/app/common
+#     command: -f /home/locust/locustfile_user.py
+#     environment:
+#       LOCUST_HOST: http://user_service:8000
+#     depends_on:
+#       - user_service
+
+# volumes:
+#   cassandra_data:
+
+
+
+version: "3.9"
+
 services:
-  # --- Zookeeper ---
+  # ============================
+  # 🚀 Zookeeper
+  # ============================
   zookeeper:
     image: confluentinc/cp-zookeeper:7.4.1
     container_name: zookeeper
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
     ports:
-      - "22181:2181"    # host 22181 → container 2181
+      - "22181:2181"
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "2181"]
       interval: 10s
       timeout: 10s
       retries: 5
+    networks:
+      - numol_net
 
-  # --- Kafka ---
+  # ============================
+  # 🚀 Kafka Broker
+  # ============================
   kafka:
     image: confluentinc/cp-kafka:7.4.1
     container_name: kafka
@@ -23,15 +164,19 @@ services:
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+
+      # Internal communication inside docker network
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-    # internal network only, no need to publish 9092 unless testing from host
-    # ports:
-    #   - "29092:9092"
+    networks:
+      - numol_net
 
-  # --- Cassandra ---
+  # ============================
+  # 🚀 Cassandra DB
+  # ============================
   cassandra:
     image: cassandra:4.1
     container_name: cassandra
@@ -39,7 +184,7 @@ services:
       - "9042:9042"
     volumes:
       - cassandra_data:/var/lib/cassandra
-      - ./cassandra/init.cql:/docker-entrypoint-initdb.d/init.cql   # 👈 auto-run script
+      - ./cassandra/init.cql:/docker-entrypoint-initdb.d/init.cql
     environment:
       - CASSANDRA_CLUSTER_NAME=MeraiCluster
     healthcheck:
@@ -47,11 +192,15 @@ services:
       interval: 20s
       timeout: 10s
       retries: 10
+    networks:
+      - numol_net
 
-  # --- User Service (FastAPI + Kafka producer) ---
+  # ============================
+  # 🚀 User Service
+  # ============================
   user_service:
     build:
-      context: .                               # root so it can copy /common
+      context: .
       dockerfile: services/user_service/Dockerfile
     depends_on:
       cassandra:
@@ -60,14 +209,20 @@ services:
         condition: service_started
     env_file:
       - .env
+    environment:
+      KAFKA_BROKER: "kafka:9092"
     ports:
       - "8001:8000"
+    networks:
+      - numol_net
 
-  # --- Project Service (FastAPI + Kafka producer) ---
-  project_service: #  
+  # ============================
+  # 🚀 Project Service
+  # ============================
+  project_service:
     build:
       context: .
-      dockerfile: services/project_service/Dockerfile #  
+      dockerfile: services/project_service/Dockerfile
     depends_on:
       cassandra:
         condition: service_healthy
@@ -75,14 +230,19 @@ services:
         condition: service_started
     env_file:
       - .env
+    environment:
+      KAFKA_BROKER: "kafka:9092"
     ports:
-      - "8002:8000" # 👈 Assigned to host port 8002 (User Service is using the POD 8001)
+      - "8002:8000"
+    networks:
+      - numol_net
 
-  
-  # --- SBDD Service (FastAPI) ---
+  # ============================
+  # 🚀 SBDD Service
+  # ============================
   sbdd_service:
     build:
-      context: .       # root so it can copy /common
+      context: .
       dockerfile: services/sbdd_service/Dockerfile
     depends_on:
       cassandra:
@@ -90,15 +250,20 @@ services:
       kafka:
         condition: service_started
     env_file:
-      - .env  # Assuming you have an .env file
+      - .env
+    environment:
+      KAFKA_BROKER: "kafka:9092"
     ports:
-      - "8003:8000" # 👈 Assigned to host port 8003
+      - "8003:8000"
+    networks:
+      - numol_net
 
-
-  # --- SBDD Predictor Service (FastAPI) ---
-  sbdd_generation_service:
+# ====================================================
+  # 🚀 SBDD Generation API (For Health Checks/External Access) <--- MODIFIED SERVICE
+  # ====================================================
+  sbdd_generation_service_api:
     build:
-      context: .                               # root so it can copy /common
+      context: .
       dockerfile: services/sbdd_generation_service/Dockerfile
     depends_on:
       cassandra:
@@ -106,13 +271,41 @@ services:
       kafka:
         condition: service_started
     env_file:
-      - .env  # Assuming you have an .env file
+      - .env
+    environment:
+      KAFKA_BROKER: "kafka:9092"
     ports:
-      - "8006:8000" # 👈 Assigned to host port 8006
-# ... (rest of the services)
+      - "8006:8000" # Keep the external port mapping
+    # COMMAND to run the API server (main.py)
+    command: uvicorn services.sbdd_generation_service.main:app --host 0.0.0.0 --port 8000
+    networks:
+      - numol_net
+
+  # =========================================================
+  # 🚀 SBDD Generation Worker (Reliable Kafka Consumer) <--- NEW DEDICATED SERVICE
+  # =========================================================
+  sbdd_generation_service_worker:
+    build:
+      context: .
+      dockerfile: services/sbdd_generation_service/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      KAFKA_BROKER: "kafka:9092"
+    # NO PORTS! This service is internal.
+    # COMMAND to run the worker script (worker.py)
+    command: /bin/sh -c "python /app/services/sbdd_generation_service/worker.py"
+    networks:
+      - numol_net
 
 
-# --- Locust Service (CORRECTLY INDENTED) ---
+
+  # ============================
+  # 🚀 Locust Load Testing
+  # ============================
   locust:
     image: locustio/locust
     ports:
@@ -125,6 +318,18 @@ services:
       LOCUST_HOST: http://user_service:8000
     depends_on:
       - user_service
+    networks:
+      - numol_net
 
+# ============================
+# 🚀 Volumes
+# ============================
 volumes:
   cassandra_data:
+
+# ============================
+# 🚀 Networks
+# ============================
+networks:
+  numol_net:
+    driver: bridge

@@ -32,7 +32,8 @@ async def register_user(req: RegisterRequest):
     if existing:
         raise HTTPException(status_code=400, detail="User already registered")
 
-    hashed_password = get_password_hash(req.password)
+    hashed_password = ge               0.0s
+ => => writing image sha256:44fa3c028f751bb1b49a1d3a58b3e4ed77t_password_hash(req.password)
 
     # 2. Insert into Cassandra (now includes the 'password' column)
     # NOTE: You must run the CQL command 'ALTER TABLE users ADD password text;' first.
@@ -51,5 +52,6 @@ async def register_user(req: RegisterRequest):
         email=req.email, name=req.name, password=req.password, created_at=datetime.utcnow()
     ).dict()
     asyncio.create_task(send_kafka_message(TOPIC, event))
+    
 
     return {"message": f"User {req.email} registered successfully"}

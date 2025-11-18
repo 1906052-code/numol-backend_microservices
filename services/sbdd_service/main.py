@@ -12,6 +12,7 @@ app.include_router(uploadsbd_router, prefix="/sbdd", tags=["SBDD"])
 app.include_router(trainsbd_router, prefix='/train', tags=["train"])
 
 
+
 @app.get("/sbdd-service/health")
 def root():
     return {"message": "sbdd Service is health and running!"}

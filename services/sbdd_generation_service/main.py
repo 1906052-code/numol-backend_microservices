@@ -1,28 +1,21 @@
+# services/sbdd_generation_service/main.py
+
 from fastapi import FastAPI
-from threading import Thread
+# Removed: from threading import Thread
+# Removed: from events.final_checkpoint_consumer import start_kafka_listener
 
-# Import Kafka listener
-from events.final_checkpoint_consumer import start_kafka_listener
-
-app = FastAPI(title="sbdd_generation_service")
+app = FastAPI(title="sbdd_generation_service_api")
 
 
 # -----------------------------
-#  START KAFKA LISTENER ON STARTUP
+#  HEALTH CHECK ENDPOINT (Remains the same)
 # -----------------------------
-@app.on_event("startup")
-def startup_event():
-    print("[SBDD_GENERATION] Starting Kafka listener...")
-    Thread(target=start_kafka_listener, daemon=True).start()
+# Removed the startup_event function that started the consumer thread.
 
-
-# -----------------------------
-#  HEALTH CHECK ENDPOINT
-# -----------------------------
 @app.get("/sbdd_generation_service/health")
 def health():
     return {
         "status": "ok",
-        "service": "sbdd_generation_service",
-        "message": "Service is healthy and Kafka consumer is running!"
+        "service": "sbdd_generation_service_api is running and returning the response!!!",
+        "message": "API Service is healthy."
     }

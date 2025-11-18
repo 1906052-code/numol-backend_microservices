@@ -7,3 +7,4 @@ aiokafka
 fastapi
 httpx
 python-multipart
+kafka-python

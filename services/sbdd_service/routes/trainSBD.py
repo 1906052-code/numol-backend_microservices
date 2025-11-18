@@ -339,7 +339,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                     }
 
                                 try:
-                                    send_kafka_message(
+                                    await send_kafka_message(
                                         topic="sbdd.final.checkpoint",
                                         message=final_event
                                     )

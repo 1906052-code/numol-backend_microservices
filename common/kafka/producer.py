@@ -1,20 +1,28 @@
-import os, json, asyncio
-from aiokafka import AIOKafkaProducer
+import json
+from kafka import KafkaProducer
 
-KAFKA_SERVER = os.getenv("KAFKA_BROKER", "kafka:9092")
+# -----------------------------------------
+#   Create Producer (Singleton)
+# -----------------------------------------
+producer = KafkaProducer(
+    bootstrap_servers=["kafka:9092"],
+    value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+    retries=5,
+    acks="all",
+)
 
-async def get_kafka_producer():
-    producer = AIOKafkaProducer(
-        bootstrap_servers=KAFKA_SERVER,
-        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
-    )
-    await producer.start()
-    return producer
-
+# -----------------------------------------
+#   Public Function Used by All Services
+# -----------------------------------------
 async def send_kafka_message(topic: str, message: dict):
-    producer = await get_kafka_producer()
+    """
+    Sends a JSON message to the specified Kafka topic.
+    Used by sbdd_service, project_service, user_service, etc.
+    """
     try:
-        await producer.send_and_wait(topic, message)
-        print(f"📤 Sent message to topic {topic}: {message}")
-    finally:
-        await producer.stop()
+        producer.send(topic, message)
+        producer.flush()   # ensure immediate delivery
+        print(f"[KAFKA PRODUCER] ✔ Sent message to topic '{topic}': {message}")
+    except Exception as e:
+        print(f"[KAFKA PRODUCER] ❌ Failed sending to topic '{topic}'. Error: {e}")
+        raise e
