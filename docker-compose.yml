@@ -258,6 +258,62 @@ services:
     networks:
       - numol_net
 
+  # =========================================================
+  # 🚀 SBDD Prediction Worker (NEW DEDICATED SERVICE)
+  # Consumes MinIO/Kafka events and runs the ML prediction job.
+  # =========================================================
+  sbdd_prediction_worker:
+    build:
+      context: .
+      # Use the sbdd_service Dockerfile as it contains the dependencies (MinIO, Kafka, httpx)
+      dockerfile: services/sbdd_service/Dockerfile 
+    depends_on:
+      kafka:
+        condition: service_started
+      minio:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      KAFKA_BROKER: "kafka:9092"
+      MINIO_ENDPOINT: "minio:9000"
+      # TARGET_URL needs to be set, potentially pointing to the external ML API
+      TARGET_URL: "http://10.10.110.23:2250/predict/" 
+    # NO PORTS! This service is internal.
+    # COMMAND to run the worker script
+    command: python events/minio_consumer_worker.py
+    networks:
+      - numol_net
+
+
+  # ============================
+  # 🚀 MinIO Object Storage (NEW SERVICE)
+  # ============================
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    ports:
+      # MinIO API (for the sbdd_service to connect to)
+      - "9000:9000"
+      # MinIO Console (for you to view files)
+      - "9001:9001"
+    environment:
+      # These MUST match the values in sbdd_service/core/minio_client.py
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ENDPOINT: minio:9000 # Set for clarity, though MINIO_ROOT_USER/PASSWORD are key
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data # Persist data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - numol_net
+    # NOTE: You must manually configure MinIO Notifications to Kafka!
+
 # ====================================================
   # 🚀 SBDD Generation API (For Health Checks/External Access) <--- MODIFIED SERVICE
   # ====================================================
@@ -324,8 +380,10 @@ services:
 # ============================
 # 🚀 Volumes
 # ============================
+
 volumes:
   cassandra_data:
+  minio_data: {}  # <--- ADD THIS LINE to define the volume
 
 # ============================
 # 🚀 Networks

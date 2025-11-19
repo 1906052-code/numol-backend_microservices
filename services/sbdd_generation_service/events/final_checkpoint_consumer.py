@@ -4,6 +4,8 @@ import json
 import time
 from kafka import KafkaConsumer
 from kafka.errors import NoBrokersAvailable
+from services.sbdd_generation_service.core.sbdd_generate_molecules import sbdd_molecule_gen
+
 
 def start_kafka_listener():
     print("[SBDD_GENERATION] Starting Kafka listener...")
@@ -35,3 +37,18 @@ def start_kafka_listener():
         print("TIMESTAMP    :", msg.value.get("timestamp"))
         print("FINAL STATE  :", json.dumps(msg.value.get("final_state", {}), indent=4))
         print("==============================================\n")
+
+        job_id = msg.value.get("job_id")
+        final_state = json.dumps(msg.value.get("final_state", {}), indent=4)
+
+
+                # --- CORE LOGIC CALL ---
+        try:
+            sbdd_molecule_gen(job_id, final_state)
+            print(f"[KAFKA] Successfully processed and generated data for Job: {job_id}")
+            consumer.commit() # Commit the offset only after successful processing
+        except Exception as e:
+            # Log the error, do NOT commit the offset so the message can be retried later
+            print(f"[ERROR] Failed to process Job {job_id}: {e}")
+            # Optionally, implement a dead-letter queue here
+    
