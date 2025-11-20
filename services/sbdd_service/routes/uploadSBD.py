@@ -168,80 +168,91 @@
 
  # services/sbdd_service/routes/uploadSBD.py
 
-import httpx
-from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import JSONResponse
+
+
+
+
+
+# services/sbdd_service/routes/uploadSBD.py
+
+
+# uploadSBD.py
+
+# services/sbdd_service/routes/uploadSBD.py
+
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from uuid import UUID
 from datetime import timedelta
-from typing import Dict
 
-# Existing Project Imports
 from common.db.cassandra_connector import get_cassandra_session
-from common.kafka.producer import send_kafka_message # We won't use this directly here, but good to keep.
-
-# New MinIO Import
-from sbdd_service.core.minio_client import minio_client, MINIO_BUCKET
+from sbdd_service.core.minio_client import (
+    minio_client_external_signer,
+    MINIO_BUCKET,
+)
 
 router = APIRouter()
 session = get_cassandra_session()
 
-# Pydantic Model for the client's request
+
 class UploadStartRequest(BaseModel):
-    filename: str # The name of the file (e.g., 'protein_1A2B.pdb')
+    filename: str
 
-@router.post("/{experiment_id}/sbdd/upload-pdb-start", status_code=status.HTTP_200_OK)
-async def upload_pdb_start(
-    experiment_id: str,
-    request_data: UploadStartRequest
-) -> Dict[str, str]:
-    """
-    Validates experiment_id and returns a pre-signed URL for direct upload to MinIO.
-    """
-    if experiment_id.lower() == "undefined":
-        raise HTTPException(status_code=400, detail="Experiment ID is missing or invalid")
 
-    # --- 1. Validate Experiment ID in Cassandra ---
+@router.post("/{experiment_id}/sbdd/upload-pdb-start")
+async def upload_pdb_start(experiment_id: str, request_data: UploadStartRequest):
+
+    # 1. Validate UUID
     try:
         exp_uuid = UUID(experiment_id)
-        cql_query = "SELECT experiment_id FROM experiments WHERE experiment_id = %s LIMIT 1 ALLOW FILTERING"
-        rows = session.execute(cql_query, (exp_uuid,))
-        
-        if not list(rows):
-             raise HTTPException(
-                status_code=404,
-                detail=f"The experiment ID '{experiment_id}' is not present."
-            )
-        
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid experiment_id format (must be a valid UUID).")
-    except Exception as e:
-        print(f"Cassandra execution error: {e}")
-        raise HTTPException(status_code=500, detail=f"Database query failed: {e}")
-
-    # --- 2. Generate Object Key and Pre-Signed URL ---
-    # Object Key Format: {experiment_id}/{filename}
-    object_key = f"{experiment_id}/{request_data.filename}"
-    
-    try:
-        # Generates a URL for the client to PUT (upload) the file to, valid for 2 hour.
-        presigned_url = minio_client.presigned_put_object(
-            bucket_name=MINIO_BUCKET,
-            object_name=object_key,
-            expires=timedelta(hours=2),
+    except:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid experiment_id (must be a valid UUID)"
         )
-        
-        # NOTE: MinIO MUST be configured to send a Kafka event upon successful object creation
-        # to a topic (e.g., 'pdb-uploaded-events'). The worker will listen to this topic.
-        
+
+    # 2. Verify experiment exists in Cassandra
+    try:
+
+       rows = list(session.execute(
+
+
+        "SELECT experiment_id FROM experiments WHERE experiment_id=%s ALLOW FILTERING LIMIT 1",
+        (exp_uuid,)
+        ))
+
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database error: {e}"
+        )
+
+    if not rows:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Experiment '{experiment_id}' not found"
+        )
+
+    # 3. Build MinIO object key
+    object_key = f"{experiment_id}/{request_data.filename}"
+
+    # 4. Generate presigned URL signed for localhost:9000
+    try:
+        presigned_url = minio_client_external_signer.presigned_put_object(
+            MINIO_BUCKET,
+            object_key,
+            expires=timedelta(hours=2)
+        )
+
         return {
-            "presigned_url": presigned_url,
+            "presigned_url": presigned_url,  # <-- directly usable by curl/Postman
             "object_key": object_key,
-            "message": "File is ready to be uploaded directly. The prediction job will start automatically."
+            "message": "Upload your file using this URL."
         }
 
     except Exception as e:
-        print(f"MinIO pre-signing error: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to generate upload URL: {e}")
-
-# IMPORTANT: Remove or disable the old upload_pdb function from this file.
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate presigned URL: {e}"
+        )

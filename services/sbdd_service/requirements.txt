@@ -8,4 +8,4 @@ fastapi
 httpx
 python-multipart
 kafka-python
-minio
+minio>=7.1.0

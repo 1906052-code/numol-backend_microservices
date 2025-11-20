@@ -131,7 +131,7 @@
 
 
 
-version: "3.9"
+
 
 services:
   # ============================
@@ -248,6 +248,8 @@ services:
       cassandra:
         condition: service_healthy
       kafka:
+        condition: service_started
+      minio:
         condition: service_started
     env_file:
       - .env
