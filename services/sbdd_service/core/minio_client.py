@@ -1,5 +1,3 @@
-# services/sbdd_service/core/minio_client.py
-
 from minio import Minio
 import os
 

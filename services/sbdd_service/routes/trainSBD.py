@@ -240,7 +240,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                     data = res.json()
                     latest_list = data.get("latest", [])
 
-                    # 🥇 FIX: Sort the list based on checkpoint number before slicing
+                    # FIX: Sort the list based on checkpoint number before slicing
                     latest_list.sort(key=extract_checkpoint_number) 
                     
                     current = len(latest_list)

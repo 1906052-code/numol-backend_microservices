@@ -1,3 +1,5 @@
+# mini upload and the coordinates generation
+
 import httpx
 from fastapi import (
     APIRouter,

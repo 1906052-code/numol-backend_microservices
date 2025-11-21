@@ -7,7 +7,7 @@ class UserRegisteredEvent(BaseModel):
     email: EmailStr
     name: str
     password: str
-    created_at: datetime
+    created_at: str
 
 
 # --- Corrected Project Event ---

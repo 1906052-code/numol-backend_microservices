@@ -1,10 +1,5 @@
 
-
 # hit the generate molecules API directly
-
-
-
-
 import time
 import random
 

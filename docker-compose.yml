@@ -260,33 +260,6 @@ services:
     networks:
       - numol_net
 
-  # =========================================================
-  # 🚀 SBDD Prediction Worker (NEW DEDICATED SERVICE)
-  # Consumes MinIO/Kafka events and runs the ML prediction job.
-  # =========================================================
-  sbdd_prediction_worker:
-    build:
-      context: .
-      # Use the sbdd_service Dockerfile as it contains the dependencies (MinIO, Kafka, httpx)
-      dockerfile: services/sbdd_service/Dockerfile 
-    depends_on:
-      kafka:
-        condition: service_started
-      minio:
-        condition: service_healthy
-    env_file:
-      - .env
-    environment:
-      KAFKA_BROKER: "kafka:9092"
-      MINIO_ENDPOINT: "minio:9000"
-      # TARGET_URL needs to be set, potentially pointing to the external ML API
-      TARGET_URL: "http://10.10.110.23:2250/predict/" 
-    # NO PORTS! This service is internal.
-    # COMMAND to run the worker script
-    command: python events/minio_consumer_worker.py
-    networks:
-      - numol_net
-
 
   # ============================
   # 🚀 MinIO Object Storage (NEW SERVICE)

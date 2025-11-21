@@ -4,3 +4,4 @@ pydantic
 email-validator
 cassandra-driver
 aiokafka
+kafka-python

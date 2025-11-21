@@ -5,3 +5,4 @@ email-validator
 cassandra-driver
 aiokafka
 python-multipart
+kafka-python
