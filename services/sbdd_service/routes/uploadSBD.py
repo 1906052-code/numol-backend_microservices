@@ -11,11 +11,9 @@ from uuid import UUID, uuid4
 from datetime import datetime, timedelta
 from io import BytesIO
 
-
 from common.db.cassandra_connector import get_cassandra_session
 from common.kafka.producer import send_kafka_message
 
-# MinIO import
 from sbdd_service.core.minio_client import minio_client_internal, MINIO_BUCKET
 
 router = APIRouter()
@@ -30,18 +28,10 @@ async def upload_pdb(
     experiment_id: str,
     pdb_file: UploadFile = File(..., description="PDB file to process")
 ):
-    """
-    1. Validate experiment_id in Cassandra
-    2. Upload PDB file directly to MinIO
-    3. Forward file to ML prediction API
-    4. Insert prediction into Cassandra
-    5. Return prediction + MinIO file path
-    """
 
     # --- 1. Validate Experiment ID ---
     try:
         exp_uuid = UUID(experiment_id)
-
         rows = list(session.execute(
             "SELECT experiment_id FROM experiments WHERE experiment_id=%s LIMIT 1",
             (exp_uuid,)
@@ -57,8 +47,20 @@ async def upload_pdb(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Cassandra error: {e}")
 
-    # --- 2. Upload file to MinIO ---
+    # --- Read file once (used for prediction and later MinIO upload) ---
     file_bytes = await pdb_file.read()
+
+    # --- 2. Send file to Prediction API FIRST ---
+    try:
+        files = {"pdb_file": (pdb_file.filename, file_bytes, pdb_file.content_type)}
+        response = await client.post(TARGET_URL, files=files)
+        response.raise_for_status()
+        prediction = response.json()
+        print("Prediction API result received.")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Prediction API failed: {e}")
+
+    # --- 3. Upload PDB to MinIO (only after success) ---
     object_key = f"{experiment_id}/uploads/{pdb_file.filename}"
 
     try:
@@ -76,23 +78,13 @@ async def upload_pdb(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"MinIO upload failed: {e}")
 
-    # --- 3. Send file to ML Prediction API ---
-    try:
-        files = {"pdb_file": (pdb_file.filename, file_bytes, pdb_file.content_type)}
-        response = await client.post(TARGET_URL, files=files)
-        response.raise_for_status()
-        prediction = response.json()
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction API failed: {e}")
-
-    # Add identifiers
+    # --- 4. Prepare final prediction payload ---
     sbdd_uuid = str(uuid4())
     prediction["sbdd_id"] = sbdd_uuid
     prediction["expt_id"] = str(exp_uuid)
-    prediction["uploaded_file_key"] = object_key  # MinIO path
+    prediction["uploaded_file_key"] = object_key
 
-    # --- 4. Insert Result into Cassandra ---
+    # --- 5. Insert prediction into Cassandra ---
     try:
         insert_query = """
         INSERT INTO sbdd_pocket_prediction (
@@ -123,7 +115,7 @@ async def upload_pdb(
         print(f"✔️ Cassandra insert OK for sbdd_id={sbdd_uuid}")
 
     except Exception as e:
-        print(f"⚠️ Failed to write prediction to Cassandra: {e}")
+        print(f"⚠️ Cassandra write error for sbdd_id={sbdd_uuid}: {e}")
 
-    # --- 5. Return result ---
+    # --- 6. Send JSON result to client ---
     return JSONResponse(content=prediction)
