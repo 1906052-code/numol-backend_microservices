@@ -175,7 +175,7 @@ INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 #          POLLER / STREAM GENERATOR
 # ==========================================
 
-async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycles: int = 120):
+async def checkpoint_event_generator(experiment_id : str, job_id: str, interval: int = 720, max_cycles: int = 120):
     
     # Helper function to extract the numeric part of the checkpoint file name
     def extract_checkpoint_number(checkpoint_data):
@@ -227,8 +227,11 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
     
     # List to accumulate ALL checkpoints across cycles
     all_checkpoints_accumulated = []
+    
 
     print(f"[{datetime.now()}] 🚀 SSE Stream started for job {job_id}")
+    print(f"[{datetime.now()}] 🚀 SSE Stream started for experiment_id {experiment_id}")
+
     print(f"[{datetime.now()}] 🔁 Polling every {interval} sec for max {max_cycles} cycles (or until completion/error).")
 
     for cycle in range(1, max_cycles + 1):
@@ -254,6 +257,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                         # Data to send to the client
                         update_msg = {
                             "job_id": job_id,
+                            "experiment_id" : experiment_id,
                             "cycle": cycle,
                             "new_checkpoints_count": current - last_count,
                             "total_checkpoints": current,
@@ -301,6 +305,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                             final_data_to_store = {
 
                                 "job_id": job_id,
+                                "experiment_id" : experiment_id,
                                 "final_cycle": cycle,
                                 "total_epochs": epochs,
                                 "total_checkpoints_found": len(all_checkpoints_accumulated),
@@ -314,13 +319,14 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                 session.execute(
                                      """
                                     INSERT INTO sbdd_checkpoint_job_final_state (
-                                    job_id, final_cycle, event_time, total_checkpoints_found, 
+                                    job_id,experiment_id, final_cycle, event_time, total_checkpoints_found, 
                                     all_checkpoints,path
-                                    ) VALUES (%s, %s, toTimestamp(now()), %s, %s, %s)
+                                    ) VALUES (%s, %s, %s, toTimestamp(now()), %s, %s, %s)
                                     """,
                                     (
 
                                         UUID(job_id),
+                                        UUID(experiment_id),
                                         cycle,
                                         final_data_to_store["total_checkpoints_found"],
                                             # Serialize the new, clean list of strings
@@ -329,9 +335,10 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                      ),
                                 )
                                 
-                                print(f"[{datetime.now()}] 💾 Stored final state for job {job_id} in sbdd_job_final_state.", flush=True)
+                                print(f"[{datetime.now()}] 💾 Stored final state for job id ==> {job_id}  and experiment_id ===> {experiment_id} in sbdd_job_final_state.", flush=True)
                                 final_event = {
                                     "job_id": job_id,
+                                    "experiment_id" : experiment_id,
                                     "status": "completed",
                                     "final_state": final_data_to_store,
                                     "checkpoint": epochs,
@@ -345,7 +352,10 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                     message=final_event
                                     )
                                     # FORCE FLUSH PRINT
-                                    print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for job {job_id}", flush=True)
+                                    print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for job id  ====>>>>> {job_id}", flush=True)
+                                    print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for experiment_id ==>>>>>  {experiment_id}", flush=True)
+
+                                    
                                 
                                 except Exception as kerr:
                                     print(f"[{datetime.now()}] [KAFKA] ❌ Failed to send final checkpoint event: {kerr}", flush=True)
@@ -354,8 +364,11 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                 print(f"[{datetime.now()}] ⚠️ Cassandra FINAL insert failed: {db_e}", flush=True)
 
                             # Send final status event
-                            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'completed', 'detail': f'Final checkpoint (Epoch {epochs}) found and streamed. Data inserted into DB.'})}\n\n"
+                            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id,'experiment_id' : experiment_id, 'status': 'completed', 'detail': f'Final checkpoint (Epoch {epochs}) found and streamed. Data inserted into DB.'})}\n\n"
                             print(f"[{datetime.now()}] ⏹️ Final checkpoint found. Stopping stream for job {job_id}.")
+                            print(f"[{datetime.now()}] ⏹️ Final checkpoint found. Stopping stream for experiment_id {experiment_id}.")
+
+                            
                             return # Exit the generator
                         # --------------------------------------------------------------------
                     
@@ -366,19 +379,19 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
 
                 elif res.status_code == 404:
                     # Job finished or not found on the internal service
-                    yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'completed_or_not_found', 'detail': res.text})}\n\n"
+                    yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'experiment_id' :experiment_id, 'status': 'completed_or_not_found', 'detail': res.text})}\n\n"
                     print(f"[{datetime.now()}] ⏹️ Job {job_id} status 404/Complete. Closing stream.")
                     return # Exit the generator
                 
                 else:
                     # Internal Service Error (4xx, 5xx)
-                    yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'error': f'Internal service returned status {res.status_code}', 'detail': res.text})}\n\n"
+                    yield f"event: error\ndata: {json.dumps({'job_id': job_id,'experiment_id': experiment_id, 'error': f'Internal service returned status {res.status_code}', 'detail': res.text})}\n\n"
                     print(f"[{datetime.now()}] ⚠️ Cycle {cycle}: HTTP {res.status_code} - {res.text}. Closing stream.")
                     return # Exit the generator
 
         except httpx.RequestError as e:
             # Connection error (e.g., service is down or unreachable)
-            yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'error': 'Connection to training service failed.', 'detail': str(e)})}\n\n"
+            yield f"event: error\ndata: {json.dumps({'job_id': job_id, 'experiment_id': experiment_id, 'error': 'Connection to training service failed.', 'detail': str(e)})}\n\n"
             print(f"[{datetime.now()}] ❌ Connection Error: {e}. Closing stream.")
             return # Exit the generator
 
@@ -391,7 +404,7 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                 pass 
         else:
             # Final message after max cycles are reached
-            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id, 'status': 'polling_stopped', 'detail': 'Max polling cycles reached'})}\n\n"
+            yield f"event: job_status\ndata: {json.dumps({'job_id': job_id,'experiment_id' :experiment_id, 'status': 'polling_stopped', 'detail': 'Max polling cycles reached'})}\n\n"
             print(f"[{datetime.now()}] ⏹️ Polling finished for job {job_id} after {max_cycles} cycles.")
 
 
@@ -400,26 +413,63 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
 #          API STREAMING ENDPOINT
 # ==========================================
 
-# Assuming 'router', 'status', 'UUID', 'asyncio', 'httpx', 'json', 'datetime', and 'HTTPException' 
-# are imported and available in the original context.
-
-@router.get("/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
-async def stream_checkpoints_for_job(job_id: str):
+@router.get("/experiment/{experiment_id}/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
+async def stream_checkpoints_for_job(experiment_id: str, job_id: str):
     """
     Establishes a long-lived connection to stream checkpoint updates 
     using Server-Sent Events (SSE).
+    Checks if experiment_id exists in DB first.
     """
+    # 1. Validate UUID formats
     try:
-        UUID(job_id)
+        valid_job_uuid = UUID(job_id)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Job ID '{job_id}' is not a valid UUID format."
         )
 
-    # Return the StreamingResponse, passing the generator function
+    try:
+        valid_exp_uuid = UUID(experiment_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"experiment_id '{experiment_id}' is not a valid UUID format."
+        )
+
+    # 2. Check if Experiment Exists in Cassandra
+    # Assuming 'session' is your global Cassandra session object
+    check_query = "SELECT experiment_id FROM experiments WHERE experiment_id = %s"
+    
+    try:
+        # We run this in a thread executor if the driver is synchronous (standard cassandra-driver)
+        # to avoid blocking the async loop. If your driver is fully async, you can await it directly.
+        # For standard usage:
+        row = session.execute(check_query, (valid_exp_uuid,)).one()
+        
+        if not row:
+            print(f"[{datetime.now()}] ❌ Experiment ID {experiment_id} not found in DB.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Experiment ID '{experiment_id}' does not exist."
+            )
+            
+        print(f"[{datetime.now()}] ✅ Experiment ID {experiment_id} validated.")
+
+    except Exception as e:
+        # Catch DB errors specifically (or re-raise the HTTPException we just threw)
+        if isinstance(e, HTTPException):
+            raise e
+            
+        print(f"[{datetime.now()}] ⚠️ Database Error checking experiment: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database error verifying experiment ID."
+        )
+
+    # 3. Return the StreamingResponse
     return StreamingResponse(
-        checkpoint_event_generator(job_id), 
+        checkpoint_event_generator(experiment_id, job_id), 
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -428,5 +478,3 @@ async def stream_checkpoints_for_job(job_id: str):
             "Transfer-Encoding": "chunked",
         },
     )
-
-
