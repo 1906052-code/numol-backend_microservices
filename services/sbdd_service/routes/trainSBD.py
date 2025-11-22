@@ -339,13 +339,16 @@ async def checkpoint_event_generator(job_id: str, interval: int = 720, max_cycle
                                     }
 
                                 try:
+                                    # This will now await the ThreadPool execution
                                     await send_kafka_message(
-                                        topic="sbdd.final.checkpoint",
-                                        message=final_event
+                                    topic="sbdd.final.checkpoint",
+                                    message=final_event
                                     )
-                                    print(f"[KAFKA] 🔥 Final checkpoint event sent for job {job_id}")
+                                    # FORCE FLUSH PRINT
+                                    print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for job {job_id}", flush=True)
+                                
                                 except Exception as kerr:
-                                    print(f"[KAFKA] ❌ Failed to send final checkpoint event: {kerr}")
+                                    print(f"[{datetime.now()}] [KAFKA] ❌ Failed to send final checkpoint event: {kerr}", flush=True)
                                 
                             except Exception as db_e:
                                 print(f"[{datetime.now()}] ⚠️ Cassandra FINAL insert failed: {db_e}", flush=True)

@@ -1,28 +1,47 @@
 import json
+import asyncio
 from kafka import KafkaProducer
+from datetime import datetime
 
 # -----------------------------------------
 #   Create Producer (Singleton)
 # -----------------------------------------
+# Initialize the producer globally
 producer = KafkaProducer(
     bootstrap_servers=["kafka:9092"],
     value_serializer=lambda v: json.dumps(v).encode("utf-8"),
     retries=5,
-    acks="all",
+    acks="all",  # checks that leader and replicas received it
+    request_timeout_ms=5000, # Don't wait forever
+    api_version_auto_timeout_ms=5000
 )
 
+def _send_sync(topic: str, message: dict):
+    """
+    Internal synchronous function to handle the blocking send/flush.
+    """
+    try:
+        future = producer.send(topic, message)
+        # flush() is blocking, so we run this whole function in a thread
+        producer.flush() 
+        record_metadata = future.get(timeout=10)
+        print(f"[{datetime.now()}] [KAFKA PRODUCER] ✔ Sent to {topic} | Partition: {record_metadata.partition} | Offset: {record_metadata.offset}")
+    except Exception as e:
+        print(f"[{datetime.now()}] [KAFKA PRODUCER] ❌ Sync Send Error: {e}")
+        raise e
+
 # -----------------------------------------
-#   Public Function Used by All Services
+#   Public Async Function
 # -----------------------------------------
 async def send_kafka_message(topic: str, message: dict):
     """
-    Sends a JSON message to the specified Kafka topic.
-    Used by sbdd_service, project_service, user_service, etc.
+    Async wrapper that runs the blocking Kafka call in a separate thread.
     """
+    loop = asyncio.get_event_loop()
     try:
-        producer.send(topic, message)
-        producer.flush()   # ensure immediate delivery
-        print(f"[KAFKA PRODUCER] ✔ Sent message to topic '{topic}': {message}")
+        print(f"[{datetime.now()}] [KAFKA PRODUCER] ⏳ Attempting to send message to '{topic}'...")
+        # run_in_executor(None, ...) uses the default ThreadPoolExecutor
+        await loop.run_in_executor(None, _send_sync, topic, message)
     except Exception as e:
-        print(f"[KAFKA PRODUCER] ❌ Failed sending to topic '{topic}'. Error: {e}")
+        print(f"[{datetime.now()}] [KAFKA PRODUCER] ❌ Failed sending to topic '{topic}'. Error: {e}")
         raise e

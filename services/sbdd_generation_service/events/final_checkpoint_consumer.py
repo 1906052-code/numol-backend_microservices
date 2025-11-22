@@ -20,7 +20,7 @@ def start_kafka_listener():
                 value_deserializer=lambda v: json.loads(v.decode("utf-8")),
                 auto_offset_reset="earliest",
                 enable_auto_commit=False,
-                group_id="sbdd_generation_group_v2",
+                group_id="sbdd_generation_group_v3_debug",
             )
             print("[KAFKA] Connected!")
             break
