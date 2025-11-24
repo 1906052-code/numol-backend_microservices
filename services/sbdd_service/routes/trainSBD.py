@@ -347,24 +347,27 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
                                     "timestamp": str(datetime.now())
                                     }
 
-                                try:
-                                    # This will now await the ThreadPool execution
-                                    await send_kafka_message(
-                                    topic="sbdd.final.checkpoint",
-                                    message=final_event
+                                retries = 3  # Adjust as needed
+                                for attempt in range(1, retries + 1):
+
+                                    try:
+                                        await send_kafka_message(
+                                        topic="sbdd.final.checkpoint",
+                                        message=final_event
                                     )
-                                    if 'producer' in globals():
-                                        producer.flush()
-                                        print(f"[{datetime.now()}] [KAFKA] 🚽 Producer flushed successfully.", flush=True)
-
-                                    # FORCE FLUSH PRINT
-                                    print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for job id  ====>>>>> {job_id}", flush=True)
-                                    print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for experiment_id ==>>>>>  {experiment_id}", flush=True)
-
-                                    
-                                
-                                except Exception as kerr:
-                                    print(f"[{datetime.now()}] [KAFKA] ❌ Failed to send final checkpoint event: {kerr}", flush=True)
+                                        print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for job id ====>>>>> {job_id}", flush=True)
+                                        print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for experiment_id ==>>>>> {experiment_id}", flush=True)
+                                        break  # Success, exit retry loop
+                                    except Exception as kerr:
+                                        print(f"[{datetime.now()}] [KAFKA] ❌ Failed to send final checkpoint event (attempt {attempt}/{retries}): {kerr}", flush=True)
+       
+       
+                                        if attempt == retries:
+            # Optional: Raise or handle final failure (e.g., log and continue without sending)
+                                            print(f"[{datetime.now()}] [KAFKA] ⚠️ All retries exhausted for job {job_id}. Skipping Kafka send.", flush=True)
+            # Don't raise to avoid breaking the SSE stream; just proceed
+                                        else:
+                                            await asyncio.sleep(2)  # Backoff between retries (adjust as needed)
                                 
                             except Exception as db_e:
                                 print(f"[{datetime.now()}] ⚠️ Cassandra FINAL insert failed: {db_e}", flush=True)

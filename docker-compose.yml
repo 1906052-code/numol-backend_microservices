@@ -326,9 +326,12 @@ services:
       - .env
     environment:
       KAFKA_BROKER: "kafka:9092"
+      PYTHONUNBUFFERED: "1"
+    working_dir: /app
     # NO PORTS! This service is internal.
     # COMMAND to run the worker script (worker.py)
-    command: /bin/sh -c "python /app/services/sbdd_generation_service/worker.py"
+    command: python -u services/sbdd_generation_service/worker.py
+    restart: unless-stopped
     networks:
       - numol_net
 

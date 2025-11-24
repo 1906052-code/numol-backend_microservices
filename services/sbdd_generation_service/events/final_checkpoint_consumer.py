@@ -2,56 +2,76 @@
 
 import json
 import time
+import uuid
 from kafka import KafkaConsumer
 from kafka.errors import NoBrokersAvailable
+
 from services.sbdd_generation_service.core.sbdd_generate_molecules import sbdd_molecule_gen
 
 
 def start_kafka_listener():
-    print("[SBDD_GENERATION] Starting Kafka listener...")
+    print("[SBDD_GENERATION] Starting Kafka listener — WILL RUN FOREVER")
 
-    # Retry until Kafka is available
-    while True:
+    while True:  # Outer restart loop
+        consumer = None
         try:
-            print("[KAFKA] Trying to connect to broker...")
             consumer = KafkaConsumer(
                 "sbdd.final.checkpoint",
-                bootstrap_servers=["kafka:9092"], # Correct broker address inside the Docker network
+                bootstrap_servers=["kafka:9092"],
                 value_deserializer=lambda v: json.loads(v.decode("utf-8")),
                 auto_offset_reset="earliest",
-                enable_auto_commit=False,
-                group_id="sbdd_generation_group_v3_debugging",
+                enable_auto_commit=True,
+                group_id=f"sbdd_gen_{uuid.uuid4()}",   # fresh group every start → always reads all messages
+                consumer_timeout_ms=1000,              # poll() returns after 1s if no message
+                fetch_max_wait_ms=500,
+                heartbeat_interval_ms=3000,
+                session_timeout_ms=30000,
+                max_poll_records=10,
             )
-            print("[KAFKA] Connected!")
-            break
+            print("[KAFKA] Connected! Listening for final checkpoint events...")
+
+            # THIS IS THE REAL NEVER-ENDING LOOP
+            while True:
+                msg_pack = consumer.poll(timeout_ms=1000)  # returns dict or empty
+                if not msg_pack:  # no messages this second → just continue
+                    continue
+
+                for tp, messages in msg_pack.items():
+                    for message in messages:
+                        print("\n" + "="*70)
+                        print("FINAL CHECKPOINT EVENT RECEIVED")
+                        print("="*70)
+                        data = message.value
+                        print(f"JOB ID        : {data.get('job_id')}")
+                        print(f"EXPERIMENT ID : {data.get('experiment_id')}")
+                        print(f"STATUS        : {data.get('status', 'N/A')}")
+                        print(f"CHECKPOINT    : {data.get('checkpoint', 'N/A')}")
+                        print(f"TIMESTAMP     : {data.get('timestamp')}")
+                        print("-"*70)
+
+                        try:
+                            sbdd_molecule_gen(
+                                data.get("job_id"),
+                                data.get("experiment_id"),
+                                data.get("final_state")
+                            )
+                            print(f"[SUCCESS] Molecule generation triggered for job {data.get('job_id')}")
+                        except Exception as e:
+                            print(f"[ERROR] Failed to start molecule gen: {e}")
+
         except NoBrokersAvailable:
-            print("[KAFKA] Broker not available. Retrying...")
-            time.sleep(2)
-
-    print("[KAFKA] 🟢  for final checkpoint events...")
-    for msg in consumer:
-        # This is where the event processing happens
-        print("\n============ FINAL EVENT RECEIVED ============")
-        print("JOB ID       :", msg.value.get("job_id"))
-        print("experiment ID :", msg.value.get("experiment_id"))
-        print("STATUS       :", msg.value.get("status"))
-        print("TIMESTAMP    :", msg.value.get("timestamp"))
-        print("FINAL STATE  :", json.dumps(msg.value.get("final_state", {}), indent=4))
-        print("==============================================\n")
-
-        job_id = msg.value.get("job_id")
-        experiment_id = msg.value.get("experiment_id")
-        final_state = msg.value.get("final_state", {})
-
-
-                # --- CORE LOGIC CALL ---
-        try:
-            sbdd_molecule_gen(job_id,experiment_id, final_state)
-            print(f"[KAFKA] Successfully processed and generated data for Job: {job_id}")
-            print(f"[KAFKA] Successfully processed and generated data for Job: {experiment_id}")
-            consumer.commit() # Commit the offset only after successful processing
+            print("[KAFKA] No broker available — retrying in 5s...")
+            time.sleep(5)
         except Exception as e:
-            # Log the error, do NOT commit the offset so the message can be retried later
-            print(f"[ERROR] Failed to process Job {job_id}: {e}")
-            # Optionally, implement a dead-letter queue here
-    
+            print(f"[FATAL] Consumer error: {e} — restarting in 5s...")
+            time.sleep(5)
+        finally:
+            if consumer:
+                try:
+                    consumer.close()
+                except:
+                    pass
+
+
+if __name__ == "__main__":
+    start_kafka_listener()
