@@ -3,7 +3,7 @@
 import time
 import random
 
-def sbdd_molecule_gen(job_id: str, final_state: dict):
+def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     """
     Simulates the structure-based drug design (SBDD) molecule generation process.
     
@@ -17,6 +17,7 @@ def sbdd_molecule_gen(job_id: str, final_state: dict):
         final_state: The final metadata from the preceding service (e.g., model checkpoints, hyperparameters).
     """
     print(f"[GENERATION] Starting molecule generation for Job: {job_id}")
+    print(f"[GENERATION] Starting molecule generation for experiment id: {experiment_id}")
     
     # --- Simulation Logic ---
     generation_time = random.randint(5, 15)
@@ -25,17 +26,5 @@ def sbdd_molecule_gen(job_id: str, final_state: dict):
     # In a real scenario, this would involve complex model inference
     num_molecules = 1000
     
-    print(f"[GENERATION] Generating {num_molecules} candidates based on Final State:")
-    print(f"  > Ligand ID: {final_state.get('best_ligand_id', 'N/A')}")
-    print(f"  > Model: {final_state.get('model_version', 'v1.0')}")
-    print(f"[GENERATION] Simulation complete in {generation_time} seconds. {num_molecules} molecules generated.")
+    print(f"[GENERATION] Generatin candidates based on Final State:")
     
-    # --- Placeholder for result storage and next Kafka event ---
-    
-    # 1. Store results in Cassandra (e.g., the generated SMILES strings and scores)
-    # save_results_to_db(job_id, generated_molecules)
-    
-    # 2. Publish a new event (e.g., "sbdd.generation.complete")
-    # producer.publish("sbdd.generation.complete", {"job_id": job_id, "result_count": num_molecules, ...})
-    
-    print(f"[GENERATION] Job {job_id} successfully handed off for scoring/storage.")

@@ -9,6 +9,7 @@ from fastapi import (
 )
 
 from fastapi.responses import JSONResponse 
+import asyncio  # <--- FIX: Added asyncio for the sleep delay
 
 from fastapi.responses import StreamingResponse # <-- New Import for stream the checkpoints after the interval here the httpx fails because it has the dependency on the uvicorn and in docker it is not working properly!
 
@@ -334,8 +335,9 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
                                         json.dumps(final_data_to_store["path"]),
                                      ),
                                 )
-                                
-                                print(f"[{datetime.now()}] 💾 Stored final state for job id ==> {job_id}  and experiment_id ===> {experiment_id} in sbdd_job_final_state.", flush=True)
+                                print(f"[{datetime.now()}] ⏳ Waiting 1s for Cassandra consistency...", flush=True)
+                                await asyncio.sleep(1)  # <--- NEW: Wait 1s before notifying Kafka
+                                # print(f"[{datetime.now()}] 💾 Stored final state for job id ==> {job_id}  and experiment_id ===> {experiment_id} in sbdd_job_final_state.", flush=True)
                                 final_event = {
                                     "job_id": job_id,
                                     "experiment_id" : experiment_id,
@@ -351,6 +353,10 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
                                     topic="sbdd.final.checkpoint",
                                     message=final_event
                                     )
+                                    if 'producer' in globals():
+                                        producer.flush()
+                                        print(f"[{datetime.now()}] [KAFKA] 🚽 Producer flushed successfully.", flush=True)
+
                                     # FORCE FLUSH PRINT
                                     print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for job id  ====>>>>> {job_id}", flush=True)
                                     print(f"[{datetime.now()}] [KAFKA] 🔥 Final checkpoint event sent for experiment_id ==>>>>>  {experiment_id}", flush=True)
@@ -442,9 +448,6 @@ async def stream_checkpoints_for_job(experiment_id: str, job_id: str):
     check_query = "SELECT experiment_id FROM experiments WHERE experiment_id = %s"
     
     try:
-        # We run this in a thread executor if the driver is synchronous (standard cassandra-driver)
-        # to avoid blocking the async loop. If your driver is fully async, you can await it directly.
-        # For standard usage:
         row = session.execute(check_query, (valid_exp_uuid,)).one()
         
         if not row:
@@ -457,11 +460,10 @@ async def stream_checkpoints_for_job(experiment_id: str, job_id: str):
         print(f"[{datetime.now()}] ✅ Experiment ID {experiment_id} validated.")
 
     except Exception as e:
-        # Catch DB errors specifically (or re-raise the HTTPException we just threw)
         if isinstance(e, HTTPException):
             raise e
             
-        print(f"[{datetime.now()}] ⚠️ Database Error checking experiment: {e}")
+        print(f"[{datetime.now()}] ⚠️ Database error experiment id is not validated!!! for the checkpoint generation: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error verifying experiment ID."
