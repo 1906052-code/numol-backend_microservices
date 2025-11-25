@@ -176,7 +176,7 @@ INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 #          POLLER / STREAM GENERATOR
 # ==========================================
 
-async def checkpoint_event_generator(experiment_id : str, job_id: str, interval: int = 720, max_cycles: int = 120):
+async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: str, interval: int = 720, max_cycles: int = 120):
     
     # Helper function to extract the numeric part of the checkpoint file name
     def extract_checkpoint_number(checkpoint_data):
@@ -259,6 +259,7 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
                         update_msg = {
                             "job_id": job_id,
                             "experiment_id" : experiment_id,
+                            "sbdd_id" : sbdd_id,
                             "cycle": cycle,
                             "new_checkpoints_count": current - last_count,
                             "total_checkpoints": current,
@@ -307,6 +308,7 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
 
                                 "job_id": job_id,
                                 "experiment_id" : experiment_id,
+                                "sbdd_id" : sbdd_id,
                                 "final_cycle": cycle,
                                 "total_epochs": epochs,
                                 "total_checkpoints_found": len(all_checkpoints_accumulated),
@@ -314,20 +316,22 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
                                 "path" : all_path
 
                                 }
-                            
+                            from cassandra.query import SimpleStatement
+
                             
                             try:
                                 session.execute(
                                      """
                                     INSERT INTO sbdd_checkpoint_job_final_state (
-                                    job_id,experiment_id, final_cycle, event_time, total_checkpoints_found, 
+                                    job_id,experiment_id, sbdd_id, final_cycle, event_time, total_checkpoints_found, 
                                     all_checkpoints,path
-                                    ) VALUES (%s, %s, %s, toTimestamp(now()), %s, %s, %s)
+                                    ) VALUES (%s, %s, %s, %s, toTimestamp(now()), %s, %s, %s)
                                     """,
                                     (
 
                                         UUID(job_id),
                                         UUID(experiment_id),
+                                        UUID(sbdd_id),
                                         cycle,
                                         final_data_to_store["total_checkpoints_found"],
                                             # Serialize the new, clean list of strings
@@ -341,6 +345,7 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
                                 final_event = {
                                     "job_id": job_id,
                                     "experiment_id" : experiment_id,
+                                    "sbdd_id" : sbdd_id,
                                     "status": "completed",
                                     "final_state": final_data_to_store,
                                     "checkpoint": epochs,
@@ -422,8 +427,8 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, interval:
 #          API STREAMING ENDPOINT
 # ==========================================
 
-@router.get("/experiment/{experiment_id}/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
-async def stream_checkpoints_for_job(experiment_id: str, job_id: str):
+@router.get("/experiment/{experiment_id}/sbddID/{sbdd_id}/jobs/{job_id}/checkpoints", status_code=status.HTTP_200_OK)
+async def stream_checkpoints_for_job(experiment_id: str, job_id: str, sbdd_id: str):
     """
     Establishes a long-lived connection to stream checkpoint updates 
     using Server-Sent Events (SSE).
@@ -472,9 +477,46 @@ async def stream_checkpoints_for_job(experiment_id: str, job_id: str):
             detail="Database error verifying experiment ID."
         )
 
+
+
+# =============================sbdd_id check===============
+
+    try:
+        valid_SBDD_uuid = UUID(sbdd_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"sbdd_id '{sbdd_id}' is not a valid UUID format."
+        )
+    # 2. Check if Experiment Exists in Cassandra
+    # Assuming 'session' is your global Cassandra session object
+    check_query_SBDD = "SELECT sbdd_id FROM sbdd_pocket_prediction WHERE sbdd_id = %s ALLOW FILTERING"
+    
+    try:
+        row1 = session.execute(check_query_SBDD, (valid_SBDD_uuid,)).one()
+        
+        if not row1:
+            print(f"[{datetime.now()}] ❌ SBDD ID {sbdd_id} not found in DB.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"sbdd_id ID '{sbdd_id}' does not exist."
+            )
+            
+        print(f"[{datetime.now()}] ✅ sbdd_id{sbdd_id} validated.")
+
+    except Exception as e:
+        if isinstance(e, HTTPException):
+            raise e
+            
+        print(f"[{datetime.now()}] ⚠️ Database error sbdd_id id is not validated!!! for the checkpoint generation: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database error verifying sbdd_id ID."
+        )
+
     # 3. Return the StreamingResponse
     return StreamingResponse(
-        checkpoint_event_generator(experiment_id, job_id), 
+        checkpoint_event_generator(experiment_id, job_id, sbdd_id), 
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

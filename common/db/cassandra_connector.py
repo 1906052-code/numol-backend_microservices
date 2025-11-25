@@ -121,6 +121,7 @@ SCHEMA_DEFINITIONS = {
     CREATE TABLE IF NOT EXISTS sbdd_checkpoint_job_final_state (
         job_id uuid PRIMARY KEY,
         experiment_id uuid,
+        sbdd_id uuid,
         final_cycle int,
         event_time timestamp,
         total_checkpoints_found int,
