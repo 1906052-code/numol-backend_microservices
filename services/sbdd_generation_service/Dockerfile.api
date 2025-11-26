@@ -1,15 +1,9 @@
 FROM python:3.12-slim
-
 WORKDIR /app
 
-# Copy entire monorepo into the container
 COPY . .
-
-# Install only API dependencies
 RUN pip install --no-cache-dir -r services/sbdd_generation_service/requirements.txt
 
-# Ensure correct import roots
-ENV PYTHONPATH="/app:/app/services"
+ENV PYTHONPATH=/app:/app/services
 
-# Run API
 CMD ["uvicorn", "services.sbdd_generation_service.main:app", "--host", "0.0.0.0", "--port", "8000"]

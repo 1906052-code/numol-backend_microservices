@@ -1,25 +1,33 @@
 from minio import Minio
+from typing import Optional
 import os
+from minio.error import S3Error
 
-# MinIO hostname inside Docker network
-MINIO_ENDPOINT_INTERNAL = "minio:9000"
+# Hardcoded defaults for Docker Compose MinIO (no env vars needed)
+endpoint = "minio:9000"  # Use service name 'minio' as hostname
+access_key = "minioadmin"
+secret_key = "minioadmin"
 
-MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
-MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
-MINIO_BUCKET = os.getenv("MINIO_BUCKET", "pdb-uploads")
-
-# Internal MinIO client (backend server -> MinIO)
 minio_client_internal = Minio(
-    MINIO_ENDPOINT_INTERNAL,
-    access_key=MINIO_ACCESS_KEY,
-    secret_key=MINIO_SECRET_KEY,
-    secure=False
+    endpoint=endpoint,
+    access_key=access_key,
+    secret_key=secret_key,
+    secure=False,  # HTTP for local MinIO
 )
 
-# Ensure bucket exists (safe & idempotent)
-found = minio_client_internal.bucket_exists(MINIO_BUCKET)
-if not found:
-    minio_client_internal.make_bucket(MINIO_BUCKET)
-    print(f"Created MinIO bucket: {MINIO_BUCKET}")
-else:
-    print(f"MinIO bucket '{MINIO_BUCKET}' exists.")
+# New bucket name - using a descriptive one for your SBDD service
+MINIO_BUCKET = "sbdd-storage-bucket"  # Change if you prefer (lowercase, no spaces)
+
+# Create the bucket if it doesn't exist (runs on module import/startup)
+try:
+    minio_client_internal.make_bucket(
+        bucket_name=MINIO_BUCKET,  # Keyword-only required
+        location="us-east-1"       # Keyword; adjust if needed
+    )
+    print(f"New bucket '{MINIO_BUCKET}' created successfully.")
+except S3Error as err:
+    if err.code == "BucketAlreadyOwnedByYou" or err.code == "BucketAlreadyExists":
+        print(f"Bucket '{MINIO_BUCKET}' already exists.")
+    else:
+        print(f"Error creating bucket: {err}")
+        raise err

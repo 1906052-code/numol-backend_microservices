@@ -1,30 +1,47 @@
-# services/sbdd_generation_service/worker.py
+"""
+worker.py
+
+Entry point for sbdd_generation_service worker.
+
+This:
+1. Tests MinIO raw client import (no SDK)
+2. Sets Python path correctly
+3. Starts Kafka consumer loop
+"""
 
 import sys
 import os
-from events.final_checkpoint_consumer import start_kafka_listener
 
+print("=== STARTING RAW MINIO TEST ===")
+try:
+    # Only tests import, does not call the function
+    from services.sbdd_generation_service.core.minio_raw import minio_download
+    print("[MINIO RAW] OK:", minio_download)
+except Exception as e:
+    print("[MINIO RAW] FAILED:", e)
+print("=== RAW MINIO TEST COMPLETE ===")
 
-# Add the project root to Python path (important in Docker)
+# Add project root to Python path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
+print("PYTHONPATH:", sys.path[:3])
 print("--- SBDD GENERATION WORKER STARTING ---")
-print(f"Python path: {sys.path[:2]}")
-print(f"Current working directory: {os.getcwd()}")
+print("CWD:", os.getcwd())
 
-# try:
-# from events.final_checkpoint_consumer import start_kafka_listener
-#     print("[WORKER] Successfully imported start_kafka_listener")
-# except Exception as e:
-#     print(f"[WORKER] FAILED to import: {e}")
-#     sys.exit(1)
+# Import Kafka consumer AFTER MinIO test
+try:
+    from events.final_checkpoint_consumer import start_kafka_listener
+    print("[WORKER] Kafka listener loaded successfully")
+except Exception as e:
+    print("[WORKER] Kafka listener import FAILED:", e)
+    sys.exit(1)
 
+# Start Kafka listener
 if __name__ == "__main__":
-    print("[SBDD_GENERATION_WORKER] Launching Kafka listener — this container will NEVER exit")
+    print("[WORKER] Kafka listener running")
     try:
-        start_kafka_listener()  # ← This blocks forever
+        start_kafka_listener()
     except KeyboardInterrupt:
-        print("\n[WORKER] Shut down by user")
+        print("[WORKER] Stopped manually.")
     except Exception as e:
-        print(f"[WORKER] Fatal error: {e}")
+        print("[WORKER] Fatal error:", e)
         raise

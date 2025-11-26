@@ -1,117 +1,120 @@
 
-# hit the generate molecules API directly
+"""
+sbdd_generate_molecules.py
+
+This file handles:
+1. Molecule generation trigger (after Kafka event)
+2. Fetching pocket params from Cassandra
+3. Downloading protein file from MinIO using RAW HTTP
+4. Preparing for actual model inference (currently simulated)
+"""
+
 import time
 import random
 import json
-from uuid import UUID, uuid4 
+import asyncio
+from uuid import UUID
 
-from common.db.cassandra_connector import get_cassandra_session 
+# Cassandra connector
+from common.db.cassandra_connector import get_cassandra_session
 
-session = get_cassandra_session() 
+# RAW MinIO HTTP download function (no SDK)
+from services.sbdd_generation_service.core.minio_raw import minio_download
 
-# from services.sbdd_service.core.minio_client import minio_client_internal, MINIO_BUCKET
-from io import BytesIO
 
-# def load_protein_from_minio(minio_key: str) -> bytes:
-#     """
-#     minio_key example:
-#         "experiment_id/uploads/protein.pdb"
-#     """
-#     try:
-#         obj = minio_client_internal.get_object(MINIO_BUCKET, minio_key)
-#         data = obj.read()
-#         obj.close()
-#         obj.release_conn()
-#     except Exception as e:
-#         raise RuntimeError(f"❌ Failed to download protein file from MinIO: {e}")
+# Open Cassandra session once
+session = get_cassandra_session()
 
-#     print(f"✔ Downloaded protein file from MinIO: {minio_key}")
-#     return data
 
+async def fetch_protein_pdb(minio_key: str) -> bytes:
+    """
+    Wrapper that calls the raw HTTP MinIO downloader.
+    We keep this async because httpx is async-based.
+    """
+    print(f"[GEN] Fetching protein from MinIO key: {minio_key}")
+    pdb_bytes = await minio_download(minio_key)
+    print(f"[GEN] Downloaded PDB size: {len(pdb_bytes)} bytes")
+    return pdb_bytes
 
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     """
-    Simulates the structure-based drug design (SBDD) molecule generation process.
-    
-    This function would typically interface with:
-    1. A model (e.g., VAE, GAN, diffusion model) to generate novel molecules.
-    2. A database (e.g., Cassandra) to store the results.
-    3. The Kafka producer to send status updates (e.g., 'generation.complete').
+    Main pipeline for molecule generation.
 
-    Args:
-        job_id: The unique identifier for the job.
-        final_state: The final metadata from the preceding service (e.g., model checkpoints, hyperparameters).
+    Triggered by Kafka event:
+    "sbdd.final.checkpoint"
+
+    Steps:
+    1. Parse final checkpoint
+    2. Load SBDD pocket parameters from Cassandra
+    3. Download uploaded protein file from MinIO
+    4. Run molecule generation logic
     """
+
     print(f"[GENERATION] Starting molecule generation for Job: {job_id}")
-    print(f"[GENERATION] Starting molecule generation for experiment id: {experiment_id}")
-    print(f"Final Polling Cycle       : {final_state.get('final_cycle')}")
-    print("\nRAW final_state JSON (for debugging / copy-paste):")
+    print(f"[GENERATION] Experiment: {experiment_id}")
+
+    # Show full state for debugging
+    print("\nRAW final_state:")
     print(json.dumps(final_state, indent=2))
+
+    # Extract checkpoint path
     paths = final_state.get("path", [])
     if paths:
         first_path = paths[0]
-        print(f"\nFIRST CHECKPOINT PATH (index 0):")
-        print("="*40)
-        print("The most valid checkpoints =====>",first_path)
+        print(f"\nFIRST CHECKPOINT PATH: {first_path}")
     else:
-        print("\nNo paths found in final_state!")
+        print("[WARN] No checkpoint paths in final_state")
 
-
-    sbddID_str = final_state.get("sbdd_id")
-    print(f"[GENERATION] Starting molecule generation for sbdd_id: {sbddID_str}")
+    # Validate sbdd_id
+    sbdd_id = final_state.get("sbdd_id")
     try:
-        valid_sbdd_uuid = UUID(sbddID_str)
-    except ValueError:
-        print(f"❌ Error: Invalid UUID format for sbdd_id: {sbddID_str}")
-        return  # Stop execution if ID is bad
+        valid_sbdd_uuid = UUID(sbdd_id)
+    except Exception:
+        print(f"[ERROR] Invalid sbdd_id: {sbdd_id}")
+        return
 
-    # 2. Prepare the Query
-    # NOTE: If you did NOT create the index yet, add 'ALLOW FILTERING' to the end of this query string.
+    # Pull SBDD pocket data from Cassandra
     query = """
         SELECT x, y, z, width, height, depth 
         FROM sbdd_pocket_prediction 
         WHERE sbdd_id = %s ALLOW FILTERING
     """
-    
-    # 3. Execute and Fetch
+
     try:
-        # We pass the UUID tuple (valid_sbdd_uuid,)
         row = session.execute(query, (valid_sbdd_uuid,)).one()
-
         if row:
-            # 4. Extract the data into variables
-            center_x = row.x
-            center_y = row.y
-            center_z = row.z
-            box_width = row.width
-            box_height = row.height
-            box_depth = row.depth
-
-            print("\n✅ [DATABASE] SBDD Parameters Retrieved:")
-            print(f"   Center (x,y,z): ({center_x}, {center_y}, {center_z})")
-            print(f"   Dimensions (w,h,d): ({box_width}, {box_height}, {box_depth})")
-
-            # You can now use these variables for your generation logic...
+            print("\n[DB] SBDD Pocket Prediction:")
+            print(f"   Center   = ({row.x}, {row.y}, {row.z})")
+            print(f"   Box dims = ({row.width}, {row.height}, {row.depth})")
         else:
-            print(f"⚠️ Warning: No record found in DB for sbdd_id: {sbddID_str}")
-
+            print(f"[WARN] No DB record found for sbdd_id {sbdd_id}")
     except Exception as e:
-        print(f"❌ Database Query Failed: {str(e)}")
-        # If it fails with 'Allow Filtering', remind the user:
-        if "ALLOW FILTERING" in str(e):
-             print("💡 HINT: You need to run 'CREATE INDEX ON sbdd_pocket_prediction (sbdd_id);' in CQLSH.")
+        print(f"[DB ERROR] {e}")
+        return
 
+    # ----------------------------------------------------------------------
+    # 4. Download protein file from MinIO
+    # ----------------------------------------------------------------------
+    minio_key = final_state.get("uploaded_file_key")
 
-    # Your simulation
+    if minio_key:
+        print(f"[GEN] Starting MinIO download for key: {minio_key}")
+        try:
+            pdb_bytes = asyncio.run(fetch_protein_pdb(minio_key))
+            print(f"[GEN] MinIO download OK, bytes={len(pdb_bytes)}")
+        except Exception as e:
+            print(f"[GEN] MinIO download FAILED: {e}")
+            return
+    else:
+        print("[GEN] No uploaded_file_key found in final_state")
+        return
+
+    # ----------------------------------------------------------------------
+    # 5. Simulate molecule generation
+    # ----------------------------------------------------------------------
+    print("[GEN] Running molecule generation simulation...")
     time.sleep(1)
-    
-    # --- Simulation Logic ---
-    generation_time = random.randint(5, 15)
-    time.sleep(1) # Simulate setup time
-    
-    # In a real scenario, this would involve complex model inference
-    num_molecules = 1000
-    
-    print(f"[GENERATION] Generatin candidates based on Final State:")
-    
+
+    simulated_count = random.randint(5, 20)
+    print(f"[GEN] Successfully generated {simulated_count} molecules (SIMULATED)")
