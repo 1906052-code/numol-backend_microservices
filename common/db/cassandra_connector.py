@@ -113,7 +113,8 @@ SCHEMA_DEFINITIONS = {
         y double,
         z double,
         updated_at timestamp,
-        PRIMARY KEY (experiment_id, sbdd_id)
+        PRIMARY KEY (experiment_id, sbdd_id),
+        uploaded_file_key text
     ) WITH CLUSTERING ORDER BY (sbdd_id DESC);
     """,
 

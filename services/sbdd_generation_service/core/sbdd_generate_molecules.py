@@ -9,6 +9,26 @@ from common.db.cassandra_connector import get_cassandra_session
 
 session = get_cassandra_session() 
 
+# from services.sbdd_service.core.minio_client import minio_client_internal, MINIO_BUCKET
+from io import BytesIO
+
+# def load_protein_from_minio(minio_key: str) -> bytes:
+#     """
+#     minio_key example:
+#         "experiment_id/uploads/protein.pdb"
+#     """
+#     try:
+#         obj = minio_client_internal.get_object(MINIO_BUCKET, minio_key)
+#         data = obj.read()
+#         obj.close()
+#         obj.release_conn()
+#     except Exception as e:
+#         raise RuntimeError(f"❌ Failed to download protein file from MinIO: {e}")
+
+#     print(f"✔ Downloaded protein file from MinIO: {minio_key}")
+#     return data
+
+
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     """

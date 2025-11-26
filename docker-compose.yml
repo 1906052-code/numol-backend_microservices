@@ -295,7 +295,7 @@ services:
   sbdd_generation_service_api:
     build:
       context: .
-      dockerfile: services/sbdd_generation_service/Dockerfile
+      dockerfile: services/sbdd_generation_service/Dockerfile.api
     depends_on:
       cassandra:
         condition: service_healthy
@@ -318,10 +318,12 @@ services:
   sbdd_generation_service_worker:
     build:
       context: .
-      dockerfile: services/sbdd_generation_service/Dockerfile
+      dockerfile: services/sbdd_generation_service/Dockerfile.worker
     depends_on:
       kafka:
         condition: service_started
+      minio:
+        condition: service_healthy
     env_file:
       - .env
     environment:
@@ -330,7 +332,7 @@ services:
     working_dir: /app
     # NO PORTS! This service is internal.
     # COMMAND to run the worker script (worker.py)
-    command: python -u services/sbdd_generation_service/worker.py
+    command: /usr/local/bin/python3 -u services/sbdd_generation_service/worker.py
     restart: unless-stopped
     networks:
       - numol_net

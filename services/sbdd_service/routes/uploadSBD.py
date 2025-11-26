@@ -8,6 +8,7 @@ from fastapi import (
     UploadFile,
     status
 )
+
 from fastapi.responses import JSONResponse
 from uuid import UUID, uuid4
 from datetime import datetime, timedelta
@@ -92,8 +93,8 @@ async def upload_pdb(
         INSERT INTO sbdd_pocket_prediction (
             experiment_id, sbdd_id, base_dir, depth, height, pocket_pdbs,
             protein_dir, protein_file, ranked_types_file,
-            width, x, y, z, updated_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            width, x, y, z, updated_at, uploaded_file_key
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
 
         insert_params = (
@@ -110,7 +111,8 @@ async def upload_pdb(
             prediction['top_pocket_center']['x'],
             prediction['top_pocket_center']['y'],
             prediction['top_pocket_center']['z'],
-            datetime.now()
+            datetime.now(),
+            object_key
         )
 
         session.execute(insert_query, insert_params)

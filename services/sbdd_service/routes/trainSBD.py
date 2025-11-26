@@ -477,8 +477,6 @@ async def stream_checkpoints_for_job(experiment_id: str, job_id: str, sbdd_id: s
             detail="Database error verifying experiment ID."
         )
 
-
-
 # =============================sbdd_id check===============
 
     try:

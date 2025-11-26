@@ -9,6 +9,7 @@ from kafka.errors import NoBrokersAvailable
 from services.sbdd_generation_service.core.sbdd_generate_molecules import sbdd_molecule_gen
 
 
+
 def start_kafka_listener():
     print("[SBDD_GENERATION] Starting Kafka listener — WILL RUN FOREVER")
 
