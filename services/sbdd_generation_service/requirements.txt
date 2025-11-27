@@ -10,5 +10,4 @@ minio==7.2.19
 pip==24.0
 setuptools==68.0.0
 httpx>=0.24.0
-
-
+requests_aws4auth>=1.2.0
