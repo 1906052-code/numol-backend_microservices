@@ -20,14 +20,23 @@ def start_kafka_listener():
                 "sbdd.final.checkpoint",
                 bootstrap_servers=["kafka:9092"],
                 value_deserializer=lambda v: json.loads(v.decode("utf-8")),
-                auto_offset_reset="earliest",
-                enable_auto_commit=True,
-                group_id=f"sbdd_gen_{uuid.uuid4()}",   # fresh group every start → always reads all messages
+        # Kafka says: # "Oh, this is a brand-new consumer group I've never seen before → give it ALL messages from the beginning of time"
+                # auto_offset_reset="earliest",
+         # Kafka says: # "Oh, this is a brand-new consumer group I've never seen before → give it ALL messages from the beginning of time"
+
+                # enable_auto_commit=True,
+                # Kafka says: # "Oh, this is a brand-new consumer group I've never seen before → give it ALL messages from the beginning of time"
+                # group_id=f"sbdd_gen_{uuid.uuid4()}",   # fresh group every start → always reads all messages
+                # Kafka says: # "Oh, this is a brand-new consumer group I've never seen before → give it ALL messages from the beginning of time"
+                group_id="sbdd-generation-prod-v1",
+                auto_offset_reset="latest",
+                enable_auto_commit=False,
                 consumer_timeout_ms=1000,              # poll() returns after 1s if no message
                 fetch_max_wait_ms=500,
                 heartbeat_interval_ms=3000,
                 session_timeout_ms=30000,
-                max_poll_records=10,
+                # max_poll_records=10,
+                max_poll_records=1,
             )
             print("[KAFKA] Connected! Listening for final checkpoint events...")
 
@@ -57,6 +66,8 @@ def start_kafka_listener():
                                 data.get("final_state")
                             )
                             print(f"[SUCCESS] Molecule generation triggered for job {data.get('job_id')}")
+                            consumer.commit()                                          # ← ADD THIS LINE
+                            print(f"[KAFKA] Offset committed for job {data.get('job_id')}")
                         except Exception as e:
                             print(f"[ERROR] Failed to start molecule gen: {e}")
 
