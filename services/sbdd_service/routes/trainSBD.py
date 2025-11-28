@@ -368,9 +368,9 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
        
        
                                         if attempt == retries:
-            # Optional: Raise or handle final failure (e.g., log and continue without sending)
+                                   # Optional: Raise or handle final failure (e.g., log and continue without sending)
                                             print(f"[{datetime.now()}] [KAFKA] ⚠️ All retries exhausted for job {job_id}. Skipping Kafka send.", flush=True)
-            # Don't raise to avoid breaking the SSE stream; just proceed
+                                  # Don't raise to avoid breaking the SSE stream; just proceed
                                         else:
                                             await asyncio.sleep(2)  # Backoff between retries (adjust as needed)
                                 
@@ -478,6 +478,8 @@ async def stream_checkpoints_for_job(experiment_id: str, job_id: str, sbdd_id: s
         )
 
 # =============================sbdd_id check===============
+
+
 
     try:
         valid_SBDD_uuid = UUID(sbdd_id)

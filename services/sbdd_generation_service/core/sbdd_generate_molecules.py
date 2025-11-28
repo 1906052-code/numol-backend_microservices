@@ -171,17 +171,10 @@ async def fetch_protein_pdb(minio_key: str) -> bytes:
     print(f"[GEN] Downloaded PDB size: {len(pdb_bytes)} bytes")
     return pdb_bytes
 
-
 async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_data: dict):
-    """
-    Sends the actual molecule generation request to the FastAPI/Flask inference server.
-    """
     print("[GEN] Preparing to call inference server...")
 
-    # Fixed number of molecules
     num_molecules = "10"
-
-    # Extract pocket params
     center_x = str(pocket_data["x"])
     center_y = str(pocket_data["y"])
     center_z = str(pocket_data["z"])
@@ -189,7 +182,6 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
     size_y = str(pocket_data["height"])
     size_z = str(pocket_data["depth"])
 
-    # Prepare multipart form data (in-memory, no temp files)
     files = {
         "protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")
     }
@@ -205,32 +197,45 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
     }
 
     print(f"[GEN] Sending request to inference server...")
-    print(f"    → Checkpoint: {checkpoint_path}")
-    print(f"    → Center: ({center_x}, {center_y}, {center_z})")
-    print(f"    → Box Size: ({size_x}, {size_y}, {size_z})")
-    print(f"    → Num molecules: {num_molecules}")
+    print(f" → Checkpoint: {checkpoint_path}")
+    print(f" → Center: ({center_x}, {center_y}, {center_z})")
+    print(f" → Box Size: ({size_x}, {size_y}, {size_z})")
+    print(f" → Num molecules: {num_molecules}")
 
-    async with httpx.AsyncClient(timeout=600.0) as client:  # 10 min timeout
+    timeout = httpx.Timeout(60.0, connect=60.0, read=300.0, write=300.0)  # Long read timeout but finite
+    async with httpx.AsyncClient(timeout=timeout) as client:
         try:
-            response = await client.post(
-                INFERENCE_URL,
-                data=data,
-                files=files
-            )
-            print(f"[GEN] Inference server responded with status: {response.status_code}")
-            if response.status_code == 200:
-                print("[GEN] Molecule generation request successfully submitted!")
-                try:
-                    print("Response JSON preview:")
-                    print(json.dumps(response.json(), indent=2)[:1000])  # First 1000 chars
-                except:
-                    print("Response body (text):")
-                    print(response.text[:1000])
-            else:
-                print(f"[ERROR] Inference server error: {response.status_code}")
-                print(response.text)
+            async with client.stream("POST", INFERENCE_URL, data=data, files=files) as response:
+                print(f"[GEN] Inference server responded with status: {response.status_code}")
+
+                if response.status_code != 200:
+                    error_text = await response.aread()
+                    print(f"[ERROR] Inference server error {response.status_code}: {error_text.decode()}")
+                    return
+
+                print("[GEN] Molecule generation started – streaming progress...")
+                
+                # Critical: consume the stream with a timeout per chunk
+                async for line in response.aiter_lines():
+                    line = line.strip()
+                    if line:
+                        print(f"[PROGRESS] {line}")
+
+                # This line will only be reached when:
+                # 1. Server closes connection OR
+                # 2. No more data comes (and iter ends)
+                print("\n" + "=" * 80)
+                print("[SUCCESS] Generation stream fully consumed and connection closed.")
+                print("\n" + "=" * 80)
+
+        except httpx.TimeoutException:
+            print("[ERROR] Timeout while waiting for inference server stream to finish")
+        except httpx.NetworkError as e:
+            print(f"[ERROR] Network error during streaming: {e}")
         except Exception as e:
-            print(f"[GEN] Failed to reach inference server: {e}")
+            print(f"[FATAL] Unexpected error in streaming: {e}")
+            import traceback
+            traceback.print_exc()
 
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
@@ -274,6 +279,7 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
         if not row:
             print(f"[WARN] No DB record found for sbdd_id {sbdd_id}")
             return
+
 
         print("="*60)
         print("\n[DB] SBDD Pocket Prediction:")
