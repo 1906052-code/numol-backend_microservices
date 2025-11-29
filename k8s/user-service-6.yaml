@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: numol
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+    spec:
+      containers:
+      - name: user-service
+        image: docker.merai.app/numol/user_service:0.1
+        env:
+        - name: KAFKA_BROKER
+          value: "kafka:9092"
+        ports:
+        - containerPort: 8000
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: numol
+spec:
+  ports:
+  - port: 8000
+    targetPort: 8000
+  selector:
+    app: user-service
