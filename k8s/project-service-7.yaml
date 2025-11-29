@@ -33,6 +33,6 @@ spec:
   selector:
     app: project-service
   ports:
-  - port: 8000
+  - port: 8002
     targetPort: 8000
     nodePort: 32081
