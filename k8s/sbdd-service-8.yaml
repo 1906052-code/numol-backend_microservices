@@ -30,7 +30,7 @@ metadata:
   namespace: numol
 spec:
   ports:
-  - port: 8000
+  - port: 8003
     targetPort: 8000
   selector:
     app: sbdd-service
