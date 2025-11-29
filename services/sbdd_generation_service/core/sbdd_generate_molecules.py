@@ -224,8 +224,9 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
                 # This line will only be reached when:
                 # 1. Server closes connection OR
                 # 2. No more data comes (and iter ends)
-                print("\n" + "=" * 80)
-                print("[SUCCESS] Generation stream fully consumed and connection closed.")
+                print("\n" + "= # =" * 80)
+                print("[SUCCESS] Successfully the Generation stream spent his life -- fully consumed and connection closed.")
+                print("[SUCCESS] Successfully --- The complete dish served to the end user ---.")
                 print("= # = " * 80)
 
         except httpx.TimeoutException:

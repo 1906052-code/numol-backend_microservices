@@ -27,6 +27,7 @@ async def create_project(
     # FIX: Appended 'ALLOW FILTERING' to bypass Cassandra's safety check.
     # BEST PRACTICE NOTE: To avoid 'ALLOW FILTERING', your 'projects' table 
     # should have a PRIMARY KEY that includes both 'owner_id' (as partition key) 
+
     # and 'project_name' (as a clustering column), e.g., 
     # PRIMARY KEY ((owner_id), project_name).
     try:
@@ -70,6 +71,7 @@ async def create_project(
     )
     print(f"✅ Project inserted in Cassandra: {project_name} (ID: {project_id})")
 
+    
     # 3. Send Kafka event (Already correct)
     # The Pydantic .dict() method converts UUID to str, which prevents the UUID serialization error in Kafka.
     event = ProjectRegisterEvent(
