@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sbdd-generation-api
+  namespace: numol
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sbdd-generation-api
+  template:
+    metadata:
+      labels:
+        app: sbdd-generation-api
+    spec:
+      containers:
+      - name: sbdd-generation-api
+        image: docker.merai.app/numol/sbdd_generation_service_api:0.1
+        command: ["uvicorn", "services.sbdd_generation_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+        env:
+        - name: KAFKA_BROKER
+          value: "kafka:9092"
+        ports:
+        - containerPort: 8000
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sbdd-generation-api
+  namespace: numol
+spec:
+  ports:
+  - port: 8000
+    targetPort: 8000
+  selector:
+    app: sbdd-generation-api
