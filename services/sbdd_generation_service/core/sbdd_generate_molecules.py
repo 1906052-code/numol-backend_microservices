@@ -1,140 +1,3 @@
-
-# """
-# sbdd_generate_molecules.py
-
-# This file handles:
-# 1. Molecule generation trigger (after Kafka event)
-# 2. Fetching pocket params from Cassandra
-# 3. Downloading protein file from MinIO using RAW HTTP
-# 4. Preparing for actual model inference (currently simulated)
-# """
-
-# import time
-# import random
-# import json
-# import asyncio
-# from uuid import UUID
-
-# # Cassandra connector
-# from common.db.cassandra_connector import get_cassandra_session
-
-# # RAW MinIO HTTP download function (no SDK)
-# from services.sbdd_generation_service.core.minio_raw import minio_download
-
-
-# # Open Cassandra session once
-# session = get_cassandra_session()
-
-
-# async def fetch_protein_pdb(minio_key: str) -> bytes:
-#     """
-#     Wrapper that calls the raw HTTP MinIO downloader.
-#     We keep this async because httpx is async-based.
-#     """
-#     print(f"[GEN] Fetching protein from MinIO key: {minio_key}")
-#     pdb_bytes = await minio_download(minio_key)
-#     print(f"[GEN] Downloaded PDB size: {len(pdb_bytes)} bytes")
-#     return pdb_bytes
-
-
-# def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
-#     """
-#     Main pipeline for molecule generation.
-#     """
-#     print(f"[GENERATION] Starting molecule generation for Job: {job_id}")
-#     print(f"[GENERATION] Experiment: {experiment_id}")
-
-#     # Show full state for debugging
-#     print("\nRAW final_state:")
-#     print(json.dumps(final_state, indent=2))
-
-#     # Extract checkpoint path
-#     paths = final_state.get("path", [])
-#     if paths:
-#         first_path = paths[0]
-#         print(f"\nFIRST CHECKPOINT PATH: {first_path}")
-#     else:
-#         print("[WARN] No checkpoint paths in final_state")
-
-#     # Validate sbdd_id
-#     sbdd_id = final_state.get("sbdd_id")
-#     try:
-#         valid_sbdd_uuid = UUID(sbdd_id)
-#     except Exception:
-#         print(f"[ERROR] Invalid sbdd_id: {sbdd_id}")
-#         return
-
-#     # ----------------------------------------------------------------------
-#     # 2. Pull SBDD pocket data from Cassandra INCLUDING uploaded_file_key
-#     # ----------------------------------------------------------------------
-#     query = """
-#         SELECT x, y, z, width, height, depth, uploaded_file_key 
-#         FROM sbdd_pocket_prediction 
-#         WHERE sbdd_id = %s ALLOW FILTERING
-#     """
-
-#     try:
-#         row = session.execute(query, (valid_sbdd_uuid,)).one()
-#         if row:
-#             print("="*60)
-#             print("\n[DB] SBDD Pocket Prediction:")
-#             print(f"   Center x,y,z   = ({row.x}, {row.y}, {row.z})")
-#             print(f"   Box dims width, height,  depth = ({row.width}, {row.height}, {row.depth})")
-#             print(f"   File Key = {row.uploaded_file_key}")
-#             print("\n")
-#             print("="*60)
-#             # ----------------------------------------------------------------------
-#             # 3. Download protein file from MinIO using the file key from Cassandra
-#             # ----------------------------------------------------------------------
-#             minio_key = row.uploaded_file_key
-            
-#             if minio_key:
-#                 print(f"[GEN] Starting MinIO download for key: {minio_key}")
-#                 try:
-#                     pdb_bytes = asyncio.run(fetch_protein_pdb(minio_key))
-#                     print(f"[GEN] MinIO download OK, bytes={len(pdb_bytes)}")
-#                     # INSPECT THE FILE CONTENT
-                    
-#                     print("\n" + "="*60)
-#                     print("PDB FILE CONTENT PREVIEW:")
-#                     print("="*60)
-
-#                     # Decode bytes to string and print first 20 lines
-#                     pdb_content = pdb_bytes.decode('utf-8')
-#                     lines = pdb_content.split('\n')[:30]  # First 20 lines
-
-#                     for i, line in enumerate(lines, 1):
-#                         print(f"{i:3d}: {line}")
-
-#                     print("..." if len(pdb_content.split('\n')) > 20 else "")
-#                     print("="*60)
-                    
-#                     # ----------------------------------------------------------------------
-#                     # 4. Simulate molecule generation (your actual logic goes here)
-#                     # ----------------------------------------------------------------------
-#                     print("[GEN] Running molecule generation simulation...")
-#                     time.sleep(1)
-                    
-#                     simulated_count = random.randint(5, 20)
-#                     print(f"[GEN] Successfully generated {simulated_count} molecules (SIMULATED)")
-                    
-#                 except Exception as e:
-#                     print(f"[GEN] MinIO download FAILED: {e}")
-#                     return
-#             else:
-#                 print("[GEN] No uploaded_file_key found in Cassandra record")
-#                 return
-                
-#         else:
-#             print(f"[WARN] No DB record found for sbdd_id {sbdd_id}")
-#             return
-            
-#     except Exception as e:
-#         print(f"[DB ERROR] {e}")
-#         return
-
-
-
 """
 sbdd_generate_molecules.py
 
@@ -149,6 +12,7 @@ import time
 import random
 import json
 import asyncio
+from uuid import UUID, uuid4
 from uuid import UUID
 import httpx  # <-- Add this import
 
@@ -160,6 +24,24 @@ from services.sbdd_generation_service.core.minio_raw import minio_download
 
 # Open Cassandra session once
 session = get_cassandra_session()
+
+# FINAL FIX — run AFTER everything is loaded
+import threading
+
+def bypass_wrapper():
+    import time
+    time.sleep(3)  # wait for wrapper to fully attach
+    if hasattr(session, '_session'):
+        session.execute = session._session.execute
+        print("[HOTFIX] Successfully bypassed broken UUID wrapper")
+    elif hasattr(session, '_orig_execute'):
+        session.execute = session._orig_execute
+        print("[HOTFIX] Used _orig_execute fallback")
+    else:
+        print("[HOTFIX] Could not bypass wrapper — but maybe it works now anyway?")
+
+# Run in background so it doesn't block import
+threading.Thread(target=bypass_wrapper, daemon=True).start()
 
 # Inference server endpoint
 INFERENCE_URL = "http://10.10.110.21:2253/generate_molecules/"
@@ -202,6 +84,14 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
     print(f" → Box Size: ({size_x}, {size_y}, {size_z})")
     print(f" → Num molecules: {num_molecules}")
 
+    # FIX: Changed '?' to '%s' for Cassandra driver compatibility
+    insert_query = """
+    INSERT INTO sbdd_molecule_generation_data (
+        id, box_center_x, box_center_y, box_center_z
+    ) VALUES (%s, %s, %s, %s)
+    """
+
+
     timeout = httpx.Timeout(60.0, connect=60.0, read=300.0, write=300.0)  # Long read timeout but finite
     async with httpx.AsyncClient(timeout=timeout) as client:
         try:
@@ -224,10 +114,20 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
                 # This line will only be reached when:
                 # 1. Server closes connection OR
                 # 2. No more data comes (and iter ends)
-                print("\n" + "= # =" * 80)
-                print("[SUCCESS] Successfully the Generation stream spent his life -- fully consumed and connection closed.")
-                print("[SUCCESS] Successfully --- The complete dish served to the end user ---.")
-                print("= # = " * 80)
+                print("\n" + "=" * 80)
+                print("[SUCCESS] Generation stream fully consumed and connection closed.")
+                print("\n" + "=" * 80)
+
+                print("[SUCCESS] testing db insertion starts ===============>>>>>>>>>>>>>>>>.")
+                session.execute(insert_query, (
+                    uuid4(),
+                    center_x,
+                    center_y,
+                    center_z,
+                ))
+                print("the new day data is stopred in the DBBBB =======>>>>>>>>")
+
+
 
         except httpx.TimeoutException:
             print("[ERROR] Timeout while waiting for inference server stream to finish")

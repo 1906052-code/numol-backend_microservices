@@ -113,10 +113,11 @@ SCHEMA_DEFINITIONS = {
         y double,
         z double,
         updated_at timestamp,
-        PRIMARY KEY (experiment_id, sbdd_id),
-        uploaded_file_key text
+        uploaded_file_key text,
+        PRIMARY KEY (experiment_id, sbdd_id)
     ) WITH CLUSTERING ORDER BY (sbdd_id DESC);
     """,
+
 
     "sbdd_checkpoint_job_final_state": """
     CREATE TABLE IF NOT EXISTS sbdd_checkpoint_job_final_state (
@@ -130,6 +131,17 @@ SCHEMA_DEFINITIONS = {
         path text
     );
     """,
+
+
+    "sbdd_molecule_generation_data": """
+    CREATE TABLE IF NOT EXISTS sbdd_molecule_generation_data (
+    id uuid PRIMARY KEY,
+    box_center_x text,
+    box_center_y text,
+    box_center_z text
+    );
+    """,
+
 }
 
 

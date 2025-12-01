@@ -87,3 +87,13 @@ def start_kafka_listener():
 
 if __name__ == "__main__":
     start_kafka_listener()
+
+
+
+
+
+
+
+
+
+
