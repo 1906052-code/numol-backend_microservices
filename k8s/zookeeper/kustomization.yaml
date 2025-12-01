@@ -1,0 +1,3 @@
+resources:
+  - pvc-zookeeper.yaml
+  - zookeeper-2.yaml

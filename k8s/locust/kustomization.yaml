@@ -1,0 +1,3 @@
+resources:
+  - locust-11.yaml
+  - locust-configmap-11-1.yaml

@@ -1,21 +1,21 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: sbdd-service
+  name: user-service
   namespace: numol
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: sbdd-service
+      app: user-service
   template:
     metadata:
       labels:
-        app: sbdd-service
+        app: user-service
     spec:
       containers:
-      - name: sbdd-service
-        image: docker.merai.app/numol/sbdd_service:0.1
+      - name: user-service
+        image: docker.merai.app/numol/user_service:0.1
         env:
         - name: KAFKA_BROKER
           value: "kafka:9092"
@@ -26,7 +26,6 @@ spec:
           limits:
             cpu: "8"
             memory: "20Gi"
-
         ports:
         - containerPort: 8000
 
@@ -44,4 +43,3 @@ spec:
   - port: 8001
     targetPort: 8000
     nodePort: 32082
-

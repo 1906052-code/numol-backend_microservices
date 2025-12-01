@@ -19,6 +19,14 @@ spec:
         env:
         - name: KAFKA_BROKER
           value: "kafka:9092"
+        resources:
+          requests:
+            cpu: "4"
+            memory: "10Gi"
+          limits:
+            cpu: "8"
+            memory: "20Gi"
+
         ports:
         - containerPort: 8000
 

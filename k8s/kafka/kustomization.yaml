@@ -1,0 +1,3 @@
+resources:
+  - kafka-3.yaml
+  - pvc-kafka.yaml
