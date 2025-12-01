@@ -45,3 +45,76 @@
 ```
 kubectl apply -k .
 ```
+
+## Phase 1 : 
+### phase 1 contains deployment of below things.
+- Pod Deployments.
+- service
+- PVC 
+- Resource limits.
+
+### Testing by sending requests:
+```
+curl --location 'http://10.10.110.25:32082/user/register' \
+--header 'Content-Type: application/json' \
+--data-raw '{"name":"akankshu","email":"akankshu@gmail.com", "password":"akankshu1112"}'
+
+curl --location 'http://10.10.110.25:32082/user/login' \
+--header 'Content-Type: application/json' \
+--data-raw '{
+"email": "akankshu@gmail.com",
+"password": "akankshu1112"
+}'
+
+curl --location 'http://10.10.110.25:32082/user/request-otp' \
+--header 'Content-Type: application/json' \
+--data-raw '{
+"email": "akankshu@gmail.com"
+}'
+
+curl --location 'http://10.10.110.25:32082/user/verify-otp' \
+--header 'Content-Type: application/json' \
+--data-raw '{
+"email": "akankshu@gmail.com",
+"otp": "373749"
+}'
+
+curl --location 'http://10.10.110.25:32081/project/create-project?owner_id=userABC12345' \
+--header 'Content-Type: application/json' \
+--data '{
+"name": "testin 1.31",
+"description": "testing 1.31"
+}'
+
+curl --location
+'http://10.10.110.25:32081/experiment/75a44a5d-0cab-4434-8427-90e3d4b29ca4/create-experiment
+s?owner_id=userABC12345' \
+--header 'Content-Type: application/json' \
+--data '{
+"name": "Experiment_Alpha 1.11",
+"description": "second test run for the project."
+}'
+
+curl --location
+'http://10.10.110.25:32083/sbdd/7a0900d8-546b-475f-86a5-47eeaeadbed9/sbdd/upload-pdb' \
+--header 'accept: application/json' \
+--form 'pdb_file=@"/home/purval/Downloads/ligand.pdb"'
+
+curl --location 'http://10.10.110.25:32083/train/sbdd/train' \
+--form 'sbdd_id="806773d9-c4c6-4f4e-a8a3-073f33db9f82"' \
+--form 'receptor_file=@"/home/purval/Downloads/ligand.pdb"' \
+--form 'config="{\"receptor\": \"\",\"starting_smile\":
+\"c1([*:1])c([*:2])ccc([*:3])c1\",\"num_sub_proc\": 12,\"n_conf\": 3,\"exhaustiveness\":
+4,\"save_freq\": 30,\"epochs\": 50,\"box_center\": \"28.994,14.42,25.608\",\"box_size\":
+\"18.851,22.482,22.4\",\"seed\": 150,\"name\": \"kafka-capture-monitoiring\",\"device\":
+\"auto\"}";type=application/json'
+
+curl --location
+'http://10.10.110.25:32083/train/experiment/d9f8bb92-1f52-4db0-86c8-41e50221e4e2/sbddID/806773d9-c4c6-4f4e-a8a3-073f33db9f82/jobs/3fa822dd-c713-49bb-a82c-2f502463d70c/checkpoints'
+```
+
+## Phase 2:
+### Phase 2 contains Autoscaling
+
+## Phase 3:
+### Phase 3 contains Observability.
