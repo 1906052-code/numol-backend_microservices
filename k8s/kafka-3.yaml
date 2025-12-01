@@ -1,3 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: numol
+spec:
+  ports:
+    - name: kafka
+      port: 9092
+      targetPort: 9092
+  selector:
+    app: kafka
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,9 +29,12 @@ spec:
       containers:
         - name: kafka
           image: confluentinc/cp-kafka:7.4.1
+#          command: ["sh", "-c", "sleep 3000"]
           ports:
             - containerPort: 9092
           env:
+            - name: KAFKA_PORT
+              value: ""
             - name: KAFKA_BROKER_ID
               value: "1"
             - name: KAFKA_ZOOKEEPER_CONNECT
@@ -29,16 +45,19 @@ spec:
               value: "PLAINTEXT://kafka.numol.svc.cluster.local:9092"
             - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
               value: "1"
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: kafka
-  namespace: numol
-spec:
-  ports:
-    - name: kafka
-      port: 9092
-      targetPort: 9092
-  selector:
-    app: kafka
+            - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+              value: "true"
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "PLAINTEXT:PLAINTEXT"
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: "PLAINTEXT"
+
+          # ⬇️ ADD THIS BLOCK
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /var/lib/kafka/data
+
+      # ⬇️ ADD THIS BLOCK
+      volumes:
+        - name: kafka-data
+          emptyDir: {}
