@@ -34,11 +34,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: sbdd-service
+  name: user-service
   namespace: numol
 spec:
-  ports:
-  - port: 8003
-    targetPort: 8000
+  type: NodePort
   selector:
-    app: sbdd-service
+    app: user-service
+  ports:
+  - port: 8001
+    targetPort: 8000
+    nodePort: 32082
+
