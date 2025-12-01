@@ -38,6 +38,7 @@ def bypass_wrapper():
         session.execute = session._orig_execute
         print("[HOTFIX] Used _orig_execute fallback")
     else:
+        print("Wait for 300 ms!!! to start the JVM !!!  ==== aka just take a sip of coffee===>>>")
         print("[HOTFIX] Could not bypass wrapper — but maybe it works now anyway?")
 
 # Run in background so it doesn't block import
@@ -125,7 +126,7 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
                     center_y,
                     center_z,
                 ))
-                print("the new day data is stopred in the DBBBB =======>>>>>>>>")
+                print("the new day data is stored in the DBBBB =======>>>>>>>>")
 
 
 
