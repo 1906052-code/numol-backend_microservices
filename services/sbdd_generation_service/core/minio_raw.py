@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 MINIO_URL = "http://minio:9000"
 MINIO_ACCESS_KEY = "minioadmin"
 MINIO_SECRET_KEY = "minioadmin"
-MINIO_BUCKET = "sbdd-storage-bucket"
+MINIO_BUCKET = "pdb-uploads"
 
 
 def _sign(key, msg):

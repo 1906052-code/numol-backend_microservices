@@ -298,7 +298,7 @@ async def call_inference_server(pdb_bytes: bytes, checkpoint_path: str, pocket_d
                                job_id: str, experiment_id: str, sbdd_id: str):
     print("[GEN] Preparing to call inference server...")
 
-    num_molecules = "10"
+    num_molecules = "20"
     center_x = str(pocket_data["x"])
     center_y = str(pocket_data["y"])
     center_z = str(pocket_data["z"])
