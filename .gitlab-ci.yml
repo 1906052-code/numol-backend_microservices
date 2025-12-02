@@ -57,7 +57,7 @@ build_images:
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
 
     - echo "changing version of project-service.yaml"
-    - sed -i "s|image:.*|image: ${DOCKER_REGISTRY}/project_service:${IMAGE_TAG}|" k8s/project-service-7.yaml 
+    - sed "s|image:.*|image: $DOCKER_REGISTRY/project_service:$IMAGE_TAG|" k8s/project-service-7.yaml 
     - git add k8s/project-service-7.yaml
     - git commit -m "update image to ${IMAGE_TAG}" || echo "No changes to commit"
     - git push || echo "Push failed"
