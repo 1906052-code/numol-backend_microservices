@@ -1,0 +1,39 @@
+stages:
+  - build
+  - push
+
+variables:
+  DOCKER_DRIVER: overlay2
+  DOCKER_REGISTRY: docker.merai.app/numol
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA   # automatically uses the short SHA of the commit
+  DOCKER_USERNAME: harshal
+  DOCKER_PASSWORD: Merai@123
+
+before_script:
+  - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
+
+build_images:
+  stage: build
+  image: docker:24.0.2
+  services:
+    - docker:24.0.2-dind
+  script:
+    - docker build -t $DOCKER_REGISTRY/user_service:$IMAGE_TAG -f services/user_service/Dockerfile .
+    - docker build -t $DOCKER_REGISTRY/project_service:$IMAGE_TAG -f services/project_service/Dockerfile .
+    - docker build -t $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG -f services/sbdd_service/Dockerfile .
+    - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.api .
+    - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.worker .
+
+push_images:
+  stage: push
+  image: docker:24.0.2
+  services:
+    - docker:24.0.2-dind
+  script:
+    - docker push $DOCKER_REGISTRY/user_service:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/project_service:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
+  only:
+    - master   # or master
