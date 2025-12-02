@@ -56,8 +56,8 @@ build_images:
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
 
-    - sed -i "s|image:.*|image: ${DOCKER_REGISTRY}/user_service:${IMAGE_TAG}|" k8s/project_service.yaml
-    - git commit -am "update image to $IMAGE_TAG"
-    - git push
+    # - sed -i "s|image:.*|image: ${DOCKER_REGISTRY}/user_service:${IMAGE_TAG}|" k8s/project_service.yaml
+    # - git commit -am "update image to $IMAGE_TAG"
+    # - git push
   only:
     - master   # or master
