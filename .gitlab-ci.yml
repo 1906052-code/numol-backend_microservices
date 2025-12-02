@@ -13,7 +13,7 @@ before_script:
   - echo "registry $DOCKER_REGISTRY"
   - echo "registry $DOCKER_PASSWORD"
   - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
-  - git config --global url."https://gitlab-ci-token:${GIT_USER_TOKEN}@git.nuvoai.io/".insteadOf "https://git.nuvoai.io/"
+  # - git config --global url."https://gitlab-ci-token:${GIT_USER_TOKEN}@git.nuvoai.io/".insteadOf "https://git.nuvoai.io/"
 
 build_images:
   stage: build
