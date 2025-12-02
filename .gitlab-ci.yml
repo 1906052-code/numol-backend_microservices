@@ -6,8 +6,6 @@ variables:
   DOCKER_DRIVER: overlay2
   DOCKER_REGISTRY: docker.merai.app/numol
   IMAGE_TAG: $CI_COMMIT_SHORT_SHA   # automatically uses the short SHA of the commit
-  DOCKER_USERNAME: harshal
-  DOCKER_PASSWORD: Merai@123
 
 before_script:
   - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
