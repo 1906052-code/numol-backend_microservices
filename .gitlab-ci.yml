@@ -55,7 +55,7 @@ build_images:
     - docker push $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
-
+    - echo "--------"
     - docker images
     - export IMAGE_TAG_ESCAPED=$(printf '%s\n' "$IMAGE_TAG" | sed 's/[&/\]/\\&/g')
     - sed "s|image:.*|image: ${DOCKER_REGISTRY}/user_service:${IMAGE_TAG_ESCAPED}|" k8s/project_service.yaml > k8s/project_service.tmp.yaml
