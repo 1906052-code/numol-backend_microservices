@@ -69,7 +69,7 @@ async def call_inference_server(
         "box_size_z": str(pocket_data["depth"]),
     }
 
-    insert_query = """
+    query = """
     INSERT INTO sbdd_molecule_generation_data (
         generation_session_id, molecule_id, job_id, experiment_id, sbdd_id,
         checkpoint_path, generation_timestamp,
@@ -80,11 +80,17 @@ async def call_inference_server(
         descriptors, docking_score, interaction_score,
         docked_pdb_path, pdb_reorganized, prediction_response, raw_json
     ) VALUES (
-        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-        %s, %s, %s, %s, %s, %s, %s, %s, %s
+        %s, %s, %s, %s, %s, %s, %s,
+        %s, %s, %s,
+        %s, %s, %s,
+        %s, %s, %s, %s,
+        %s, %s, %s, %s,
+        %s, %s, %s, %s, %s, %s, %s
     )
     """
+
+session.execute(query, tuple(values))
+
     
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, read=900.0)) as client:
@@ -119,7 +125,7 @@ async def call_inference_server(
 
                         molecule_id = uuid4()
 
-                        session.execute(insert_query, (
+                        session.execute(query, (
                             generation_session_id,           # 1
                             molecule_id,                     # 2
                             UUID(job_id),                    # 3
@@ -148,7 +154,7 @@ async def call_inference_server(
                             str(js.get("pdb_reorganized", False)).lower(),  # 26
                             json.dumps(js.get("prediction_response", {})) if js.get("prediction_response") else None,  # 27
                             raw_json,                             # 28
-                            raw_json                              # 29 ←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←
+                                                          # 29 ←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←
                         ))
 
                         print(f"[DB] Saved molecule {js.get('molecule_number')} → {molecule_id}")
