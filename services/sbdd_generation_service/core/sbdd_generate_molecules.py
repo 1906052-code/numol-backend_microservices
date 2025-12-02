@@ -120,34 +120,35 @@ async def call_inference_server(
                         molecule_id = uuid4()
 
                         session.execute(insert_query, (
-                            generation_session_id,
-                            molecule_id,
-                            UUID(job_id),
-                            UUID(experiment_id),
-                            UUID(sbdd_id),
-                            checkpoint_path,
-                            datetime.now(),
-                            str(pocket_data["x"]),
-                            str(pocket_data["y"]),
-                            str(pocket_data["z"]),
-                            str(pocket_data["width"]),
-                            str(pocket_data["height"]),
-                            str(pocket_data["depth"]),
-                            "10",
-                            str(js.get("total_molecules", 0)),
-                            str(js.get("filtered_count", 0)),
-                            js.get("molecule_number"),
-                            js.get("smiles", ""),
-                            js.get("status", "pending"),
-                            str(js.get("progress_percentage", "")),
-                            str(js.get("estimated_time_remaining", "")),
-                            json.dumps(js.get("descriptors", {})) if js.get("descriptors") else None,
-                            str(js.get("docking_score", "")) if js.get("docking_score") is not None else None,
-                            str(js.get("interaction_score", "")) if js.get("interaction_score") is not None else None,
-                            js.get("docked_pdb_path", ""),
-                            str(js.get("pdb_reorganized", False)).lower(),
-                            json.dumps(js.get("prediction_response", {})) if js.get("prediction_response") else None,
-                            raw_json
+                            generation_session_id,           # 1
+                            molecule_id,                     # 2
+                            UUID(job_id),                    # 3
+                            UUID(experiment_id),             # 4
+                            UUID(sbdd_id),                   # 5
+                            checkpoint_path,                 # 6
+                            datetime.now(),                  # 7
+                            str(pocket_data["x"]),           # 8
+                            str(pocket_data["y"]),           # 9
+                            str(pocket_data["z"]),           # 10
+                            str(pocket_data["width"]),       # 11
+                            str(pocket_data["height"]),      # 12
+                            str(pocket_data["depth"]),       # 13
+                            "20",                            # 14 num_molecules (hardcoded)
+                            str(js.get("total_molecules", 0)),    # 15
+                            str(js.get("filtered_count", 0)),     # 16
+                            js.get("molecule_number"),            # 17
+                            js.get("smiles", ""),                 # 18
+                            js.get("status", "pending"),          # 19
+                            str(js.get("progress_percentage", "")),   # 20
+                            str(js.get("estimated_time_remaining", "")),  # 21
+                            json.dumps(js.get("descriptors", {})) if js.get("descriptors") else None,  # 22
+                            str(js.get("docking_score", "")) if js.get("docking_score") is not None else None,   # 23
+                            str(js.get("interaction_score", "")) if js.get("interaction_score") is not None else None,  # 24
+                            js.get("docked_pdb_path", ""),        # 25
+                            str(js.get("pdb_reorganized", False)).lower(),  # 26
+                            json.dumps(js.get("prediction_response", {})) if js.get("prediction_response") else None,  # 27
+                            raw_json,                             # 28
+                            raw_json                              # 29 ←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←
                         ))
 
                         print(f"[DB] Saved molecule {js.get('molecule_number')} → {molecule_id}")

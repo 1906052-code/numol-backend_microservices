@@ -132,7 +132,6 @@ SCHEMA_DEFINITIONS = {
     );
     """,
 
-
     "sbdd_molecule_generation_data": """
     CREATE TABLE IF NOT EXISTS sbdd_molecule_generation_data (
         generation_session_id UUID,
@@ -159,10 +158,11 @@ SCHEMA_DEFINITIONS = {
         status TEXT,
         progress_percentage TEXT,
         estimated_time_remaining TEXT,
+
         descriptors TEXT,
         docking_score TEXT,
         interaction_score TEXT,
-        docked_pdb TEXT,
+        docked_pdb_path TEXT,          -- renamed to match code
         pdb_reorganized TEXT,
         prediction_response TEXT,
         raw_json TEXT,
