@@ -135,12 +135,45 @@ SCHEMA_DEFINITIONS = {
 
     "sbdd_molecule_generation_data": """
     CREATE TABLE IF NOT EXISTS sbdd_molecule_generation_data (
-    id uuid PRIMARY KEY,
-    box_center_x text,
-    box_center_y text,
-    box_center_z text
-    );
+        generation_session_id UUID,
+        molecule_id UUID,
+        job_id UUID,
+        experiment_id UUID,
+        sbdd_id UUID,
+        checkpoint_path TEXT,
+        generation_timestamp TIMESTAMP,
+
+        box_center_x TEXT,
+        box_center_y TEXT,
+        box_center_z TEXT,
+        box_size_x TEXT,
+        box_size_y TEXT,
+        box_size_z TEXT,
+
+        num_molecules TEXT,
+        total_molecules TEXT,
+        filtered_count TEXT,
+        molecule_number INT,
+
+        smiles TEXT,
+        status TEXT,
+        progress_percentage TEXT,
+        estimated_time_remaining TEXT,
+        descriptors TEXT,
+        docking_score TEXT,
+        interaction_score TEXT,
+        docked_pdb TEXT,
+        pdb_reorganized TEXT,
+        prediction_response TEXT,
+        raw_json TEXT,
+
+        PRIMARY KEY (generation_session_id, molecule_number)
+    ) WITH CLUSTERING ORDER BY (molecule_number ASC);
     """,
+
+
+
+    
 
 }
 
