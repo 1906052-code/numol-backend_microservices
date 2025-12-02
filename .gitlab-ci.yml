@@ -58,8 +58,7 @@ build_images:
     - echo "--------"
     - docker images
     - export IMAGE_TAG_ESCAPED=$(printf '%s\n' "$IMAGE_TAG" | sed 's/[&/\]/\\&/g')
-    - sed "s|image:.*|image: ${DOCKER_REGISTRY}/user_service:${IMAGE_TAG_ESCAPED}|" k8s/project_service.yaml > k8s/project_service.tmp.yaml
-    - mv k8s/project_service.tmp.yaml k8s/project_service.yaml
+    - perl -pi -e "s|image:.*|image: ${DOCKER_REGISTRY}/user_service:${IMAGE_TAG_ESCAPED}|" k8s/project_service.yaml
     - git add k8s/project_service.yaml
     - git commit -m "update image to ${IMAGE_TAG}" || echo "No changes to commit"
     - git push || echo "Push failed"
