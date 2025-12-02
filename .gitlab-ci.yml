@@ -35,7 +35,6 @@ before_script:
   - echo "registry $DOCKER_REGISTRY"
   - echo "registry $DOCKER_PASSWORD"
   - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
-  # - git config --global url."https://gitlab-ci-token:${GIT_USER_TOKEN}@git.nuvoai.io/".insteadOf "https://git.nuvoai.io/"
 
 build_images:
   stage: build
@@ -58,10 +57,11 @@ build_images:
 
     - echo "changing version of project-service.yaml - $DOCKER_REGISTRY - $IMAGE_TAG"
     - echo "`pwd`"
-    - sed "s|image:.*|image: ${DOCKER_REGISTRY}/project_service:${IMAGE_TAG}|" k8s/project-service-7.yaml 
-    - git add k8s/project-service-7.yaml
-    - git commit -m "update image to ${IMAGE_TAG}" || echo "No changes to commit"
-    - git push || echo "Push failed"
+    - export IMAGE_FULL="$DOCKER_REGISTRY/project_service:$IMAGE_TAG"
+    - sed "s|image:.*|image: $IMAGE_FULL|" k8s/project-service-7.yaml > k8s/project-service-7.tmp.yaml
+    # - git add k8s/project-service-7.yaml
+    # - git commit -m "update image to ${IMAGE_TAG}" || echo "No changes to commit"
+    # - git push || echo "Push failed"
 
   only:
     - master   # or master
