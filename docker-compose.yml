@@ -181,6 +181,7 @@ services:
   # 🚀 SBDD Generation Worker (Reliable Kafka Consumer) <--- NEW DEDICATED SERVICE
   # =========================================================
   sbdd_generation_service_worker:
+    image: numol-microservices-main_sbdd_generation_service_worker
     build:
       context: .
       dockerfile: services/sbdd_generation_service/Dockerfile.worker
