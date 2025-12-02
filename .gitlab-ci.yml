@@ -7,10 +7,8 @@ variables:
   DOCKER_REGISTRY: docker.merai.app/numol
   IMAGE_TAG: $CI_COMMIT_SHORT_SHA   # automatically uses the short SHA of the commit
 
-script:
-  - echo "User: $DOCKER_USERNAME"
-  - echo "Registry: $DOCKER_REGISTRY"
-  
+
+
 before_script:
   - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
   - git config --global url."https://gitlab-ci-token:${GIT_USER_TOKEN}@git.nuvoai.io/".insteadOf "https://git.nuvoai.io/"
@@ -21,6 +19,8 @@ build_images:
   services:
     - docker:24.0.2-dind
   script:
+    - echo "User: $DOCKER_USERNAME"
+    - echo "Registry: $DOCKER_REGISTRY"
     - docker build -t $DOCKER_REGISTRY/user_service:$IMAGE_TAG -f services/user_service/Dockerfile .
     - docker build -t $DOCKER_REGISTRY/project_service:$IMAGE_TAG -f services/project_service/Dockerfile .
     - docker build -t $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG -f services/sbdd_service/Dockerfile .
