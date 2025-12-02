@@ -93,81 +93,81 @@ session.execute(query, tuple(values))
 
     
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, read=900.0)) as client:
-        try:
-            async with client.stream("POST", INFERENCE_URL, data=data, files=files) as resp:
-                if resp.status_code != 200:
-                    error = await resp.aread()
-                    print(f"[ERROR] Inference server error {resp.status_code}: {error.decode()}")
-                    return
+async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, read=900.0)) as client:
+    try:
+        async with client.stream("POST", INFERENCE_URL, data=data, files=files) as resp:
+            if resp.status_code != 200:
+                error = await resp.aread()
+                print(f"[ERROR] Inference server error {resp.status_code}: {error.decode()}")
+                return
 
-                print(f"[GEN] Streaming started → Session ID: {generation_session_id}")
+            print(f"[GEN] Streaming started → Session ID: {generation_session_id}")
 
-                async for line in resp.aiter_lines():
-                    line = line.strip()
-                    if not line:
+            async for line in resp.aiter_lines():
+                line = line.strip()
+                if not line:
+                    continue
+
+                print(f"[STREAM] {line}")
+
+                try:
+                    js = json.loads(line)
+                    raw_json = json.dumps(js)
+
+                    # Final completion message
+                    if js.get("status") == "complete":
+                        print(f"[SUCCESS] Generation completed in {js.get('total_time', '??')}s")
                         continue
 
-                    print(f"[STREAM] {line}")
+                    # Only process real molecules
+                    if "molecule_number" not in js:
+                        continue
 
-                    try:
-                        js = json.loads(line)
-                        raw_json = json.dumps(js)
+                    molecule_id = uuid4()
 
-                        # Final completion message
-                        if js.get("status") == "complete":
-                            print(f"[SUCCESS] Generation completed in {js.get('total_time', '??')}s")
-                            continue
+                    session.execute(query, (
+                        generation_session_id,           # 1
+                        molecule_id,                     # 2
+                        UUID(job_id),                    # 3
+                        UUID(experiment_id),             # 4
+                        UUID(sbdd_id),                   # 5
+                        checkpoint_path,                 # 6
+                        datetime.now(),                  # 7
+                        str(pocket_data["x"]),           # 8
+                        str(pocket_data["y"]),           # 9
+                        str(pocket_data["z"]),           # 10
+                        str(pocket_data["width"]),       # 11
+                        str(pocket_data["height"]),      # 12
+                        str(pocket_data["depth"]),       # 13
+                        "20",                            # 14 num_molecules (hardcoded)
+                        str(js.get("total_molecules", 0)),    # 15
+                        str(js.get("filtered_count", 0)),     # 16
+                        js.get("molecule_number"),            # 17
+                        js.get("smiles", ""),                 # 18
+                        js.get("status", "pending"),          # 19
+                        str(js.get("progress_percentage", "")),   # 20
+                        str(js.get("estimated_time_remaining", "")),  # 21
+                        json.dumps(js.get("descriptors", {})) if js.get("descriptors") else None,  # 22
+                        str(js.get("docking_score", "")) if js.get("docking_score") is not None else None,   # 23
+                        str(js.get("interaction_score", "")) if js.get("interaction_score") is not None else None,  # 24
+                        js.get("docked_pdb_path", ""),        # 25
+                        str(js.get("pdb_reorganized", False)).lower(),  # 26
+                        json.dumps(js.get("prediction_response", {})) if js.get("prediction_response") else None,  # 27
+                        raw_json,                             # 28
+                                                        # 29 ←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←
+                    ))
 
-                        # Only process real molecules
-                        if "molecule_number" not in js:
-                            continue
+                    print(f"[DB] Saved molecule {js.get('molecule_number')} → {molecule_id}")
 
-                        molecule_id = uuid4()
+                except json.JSONDecodeError:
+                    print(f"[WARN] Invalid JSON decode error: {line}")
+                except Exception as e:
+                    print(f"[ERROR] DB insert error: {e}")
 
-                        session.execute(query, (
-                            generation_session_id,           # 1
-                            molecule_id,                     # 2
-                            UUID(job_id),                    # 3
-                            UUID(experiment_id),             # 4
-                            UUID(sbdd_id),                   # 5
-                            checkpoint_path,                 # 6
-                            datetime.now(),                  # 7
-                            str(pocket_data["x"]),           # 8
-                            str(pocket_data["y"]),           # 9
-                            str(pocket_data["z"]),           # 10
-                            str(pocket_data["width"]),       # 11
-                            str(pocket_data["height"]),      # 12
-                            str(pocket_data["depth"]),       # 13
-                            "20",                            # 14 num_molecules (hardcoded)
-                            str(js.get("total_molecules", 0)),    # 15
-                            str(js.get("filtered_count", 0)),     # 16
-                            js.get("molecule_number"),            # 17
-                            js.get("smiles", ""),                 # 18
-                            js.get("status", "pending"),          # 19
-                            str(js.get("progress_percentage", "")),   # 20
-                            str(js.get("estimated_time_remaining", "")),  # 21
-                            json.dumps(js.get("descriptors", {})) if js.get("descriptors") else None,  # 22
-                            str(js.get("docking_score", "")) if js.get("docking_score") is not None else None,   # 23
-                            str(js.get("interaction_score", "")) if js.get("interaction_score") is not None else None,  # 24
-                            js.get("docked_pdb_path", ""),        # 25
-                            str(js.get("pdb_reorganized", False)).lower(),  # 26
-                            json.dumps(js.get("prediction_response", {})) if js.get("prediction_response") else None,  # 27
-                            raw_json,                             # 28
-                                                          # 29 ←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←←
-                        ))
-
-                        print(f"[DB] Saved molecule {js.get('molecule_number')} → {molecule_id}")
-
-                    except json.JSONDecodeError:
-                        print(f"[WARN] Invalid JSON decode error: {line}")
-                    except Exception as e:
-                        print(f"[ERROR] DB insert error: {e}")
-
-        except Exception as e:
-            print(f"[FATAL] Streaming failed: {e}")
-            import traceback
-            traceback.print_exc()
+    except Exception as e:
+        print(f"[FATAL] Streaming failed: {e}")
+        import traceback
+        traceback.print_exc()
 
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
