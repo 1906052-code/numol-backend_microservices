@@ -11,12 +11,12 @@ variables:
 workflow:
   rules:
     # 1️Skip pipeline if commit is made by ArgoCD Image Updater
-    # - if: '$CI_COMMIT_MESSAGE =~ /argocd-image-updater/'
-    #   when: never
+    - if: '$CI_COMMIT_MESSAGE =~ /argocd-image-updater/'
+      when: never
 
     # # 2️Skip pipeline if commit message says "update image tag"
-    # - if: '$CI_COMMIT_MESSAGE =~ /update image tag/i'
-    #   when: never
+    - if: '$CI_COMMIT_MESSAGE =~ /update image tag/i'
+      when: never
 
     # 3️Run pipeline only if service code changed (not k8s YAML)
     - changes:
@@ -56,7 +56,7 @@ build_images:
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG
     - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
 
-    - sed -i "s|image:.*|image: $DOCKER_REGISTRY/user_service:$IMAGE_TAG|" k8s/project_service.yaml
+    - sed -i "s|image:.*|image: ${DOCKER_REGISTRY}/user_service:${IMAGE_TAG}|" k8s/project_service.yaml
     - git commit -am "update image to $IMAGE_TAG"
     - git push
   only:
