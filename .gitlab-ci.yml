@@ -8,10 +8,10 @@ variables:
   IMAGE_TAG: $CI_COMMIT_SHORT_SHA   # automatically uses the short SHA of the commit
 
 
-
 before_script:
-  - echo "User: $DOCKER_USERNAME"
-  - echo "Registry: $DOCKER_REGISTRY"
+  - echo "User  $DOCKER_USERNAME"
+  - echo "registry $DOCKER_REGISTRY"
+  - echo "registry $DOCKER_PASSWORD"
   - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
   - git config --global url."https://gitlab-ci-token:${GIT_USER_TOKEN}@git.nuvoai.io/".insteadOf "https://git.nuvoai.io/"
 
