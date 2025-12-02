@@ -28,6 +28,7 @@ build_images:
     - docker build -t $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG -f services/sbdd_service/Dockerfile .
     - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.api .
     - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.worker .
+    - docker images
 
 push_images:
   stage: push
