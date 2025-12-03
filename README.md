@@ -8,7 +8,6 @@ http://localhost:8089/  --- locust
 
         ============================= curls ===========================
 
-
 Register
 
 curl --location 'http://127.0.0.1:8001/user/register' \
