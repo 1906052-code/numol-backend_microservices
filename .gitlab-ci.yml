@@ -90,6 +90,6 @@ update_yaml_files:
     git commit -m "Update image tags to $IMAGE_TAG" || echo "No changes to commit"
     
     # Push to the current branch
-    git push origin "$CURRENT_BRANCH"
+    git push "https://purval:${GIT_USER_TOKEN}@git.nuvoai.io/numol1/web-development/back-end/microservices-poc.git" "HEAD:${CI_COMMIT_REF_NAME}"
   only:
     - master
