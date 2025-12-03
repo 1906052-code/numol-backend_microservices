@@ -119,3 +119,38 @@ curl --location
 
 ## Phase 3:
 ### Phase 3 contains Observability.
+
+
+## ArgoCD Deployment:
+1. Login ArgoCD -> **New App**
+2. Add below details: <br>
+**Application Name**: Name of application
+**Project Name**: Select Project
+**SYNC Policy**: Manual
+**Repository URL**: Project Git URL
+**Revision**: Branch Name. e.g. master
+**Cluster URL** : Select Cluster
+**Namespace**: Enter Namespace
+
+Click on **Create** button.
+
+### Manual Sync Command:
+More ArgoCD commands follow this document: <br>
+https://git.nuvoai.io/devops/documents/-/blob/main/ArgoCD.md?ref_type=heads
+
+project sync: <br>
+```
+argocd app sync sbdd-backend
+```
+Sync with specific Resources:
+```
+      argocd app sync sbdd-backend \
+            --resource "apps:Deployment:project-service" \
+            --resource "apps:Deployment:user-service" \
+            --resource "apps:Deployment:sbdd-service" \
+            --resource "apps:Deployment:sbdd-generation-api" \
+            --resource "apps:Deployment:sbdd-generation-worker" \
+            --async \
+            --prune=false \
+            --timeout 300
+```
