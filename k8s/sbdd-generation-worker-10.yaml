@@ -23,3 +23,12 @@ spec:
           value: "kafka:9092"
         - name: PYTHONUNBUFFERED
           value: "1"
+        resources:
+          requests:
+            cpu: "4"
+            memory: "10Gi"
+            amd.com/gpu: 2
+          limits:
+            cpu: "8"
+            memory: "20Gi"
+            amd.com/gpu: 2
