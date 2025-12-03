@@ -45,7 +45,6 @@ curl --location 'http://localhost:8001/user/verify-otp' \
 }'
 
 
-
 Create-project
 
 curl --location 'http://127.0.0.1:8002/project/create-project?owner_id=userABC12345' \
