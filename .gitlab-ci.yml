@@ -43,18 +43,18 @@ build_images:
     - apk add --no-cache sed
     - apk add --no-cache git
   script:
-    # - docker build -t $DOCKER_REGISTRY/user_service:$IMAGE_TAG -f services/user_service/Dockerfile .
-    # - docker build -t $DOCKER_REGISTRY/project_service:$IMAGE_TAG -f services/project_service/Dockerfile .
-    # - docker build -t $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG -f services/sbdd_service/Dockerfile .
-    # - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.api .
-    # - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.worker .
+    - docker build -t $DOCKER_REGISTRY/user_service:$IMAGE_TAG -f services/user_service/Dockerfile .
+    - docker build -t $DOCKER_REGISTRY/project_service:$IMAGE_TAG -f services/project_service/Dockerfile .
+    - docker build -t $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG -f services/sbdd_service/Dockerfile .
+    - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.api .
+    - docker build -t $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG -f services/sbdd_generation_service/Dockerfile.worker .
   
     - echo "Push images in $DOCKER_REGISTRY"
-    # - docker push $DOCKER_REGISTRY/user_service:$IMAGE_TAG
-    # - docker push $DOCKER_REGISTRY/project_service:$IMAGE_TAG
-    # - docker push $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG
-    # - docker push $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG
-    # - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/user_service:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/project_service:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG
+    - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
 
 
   only:
