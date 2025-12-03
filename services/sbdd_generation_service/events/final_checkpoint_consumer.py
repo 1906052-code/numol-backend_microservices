@@ -28,7 +28,7 @@ def start_kafka_listener():
                 # Kafka says: # "Oh, this is a brand-new consumer group I've never seen before → give it ALL messages from the beginning of time"
                 # group_id=f"sbdd_gen_{uuid.uuid4()}",   # fresh group every start → always reads all messages
                 # Kafka says: # "Oh, this is a brand-new consumer group I've never seen before → give it ALL messages from the beginning of time"
-                group_id="sbdd-generation-prod-v1",
+                group_id="sbdd-generation-prod-v2",
                 auto_offset_reset="latest",
                 enable_auto_commit=False,
                 consumer_timeout_ms=1000,              # poll() returns after 1s if no message
