@@ -122,14 +122,20 @@ argocd_sync:
         --insecure
       
       # # Sync specific applications
-      argocd app sync sbdd-backend \
-            --resource "apps:Deployment:project-service" \
-            --resource "apps:Deployment:user-service" \
-            --resource "apps:Deployment:sbdd-service" \
-            --resource "apps:Deployment:sbdd-generation-api" \
-            --resource "apps:Deployment:sbdd-generation-worker" \
-            --async \
-            --prune=false \
-            --timeout 300
+      # argocd app sync sbdd-backend \
+      #       --resource "apps:Deployment:project-service" \
+      #       --resource "apps:Deployment:user-service" \
+      #       --resource "apps:Deployment:sbdd-service" \
+      #       --resource "apps:Deployment:sbdd-generation-api" \
+      #       --resource "apps:Deployment:sbdd-generation-worker" \
+      #       --async \
+      #       --prune=false \
+      #       --timeout 300
+
+        argocd app sync sbdd-backend \
+        --resource "apps:Deployment:sbdd-generation-worker" \
+        --async \
+        --prune=false \
+        --timeout 300
   only:
     - master
