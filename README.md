@@ -15,7 +15,6 @@ curl --location 'http://127.0.0.1:8001/user/register' \
 --data-raw '{"name":"akankshu","email":"akankshu@gmail.com", "password":"akankshu1112"}'
 
 
-
 Login
 
 curl --location 'http://localhost:8001/user/login' \
