@@ -25,6 +25,7 @@ curl --location 'http://localhost:8001/user/login' \
 }'
 
 
+
 Otp request
 
 curl --location 'http://localhost:8001/user/request-otp' \
