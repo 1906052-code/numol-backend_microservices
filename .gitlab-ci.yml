@@ -28,18 +28,16 @@ workflow:
         - README.md
     - when: never   # every other commit is ignored
 
-before_script:
-  - echo "User  $DOCKER_USERNAME"
-  - echo "registry $DOCKER_REGISTRY"
-  - echo "registry $DOCKER_PASSWORD"
-  - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
-
 build_images:
   stage: build
   image: docker:24.0.2
   services:
     - docker:24.0.2-dind
   before_script:
+    - echo "User  $DOCKER_USERNAME"
+    - echo "registry $DOCKER_REGISTRY"
+    - echo "registry $DOCKER_PASSWORD"
+    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin $DOCKER_REGISTRY
     - apk add --no-cache sed
     - apk add --no-cache git
   script:
