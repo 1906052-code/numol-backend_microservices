@@ -57,6 +57,7 @@ build_images:
     # - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
 
     - echo "changing version of project-service.yaml - $DOCKER_REGISTRY - $IMAGE_TAG"
+    - cat k8s/project-service-7.yaml
     - sed -i "s|image: $DOCKER_REGISTRY/project_service:.*|image: $DOCKER_REGISTRY/project_service:$IMAGE_TAG|g" k8s/project-service-7.yaml
     - sed -i "s|image: $DOCKER_REGISTRY/user_service:.*|image: $DOCKER_REGISTRY/user_service:$IMAGE_TAG|g" k8s/user-service-6.yaml
     - sed -i "s|image: $DOCKER_REGISTRY/sbdd_service:.*|image: $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG|g" k8s/sbdd-service-8.yaml
