@@ -22,13 +22,10 @@ workflow:
     # 3️Run pipeline only if service code changed (not k8s YAML)
     - changes:
         - services/**/*        # your backend/services code
+        - cassandra/**/*
         - common/**/*
-        - sbdd_generation_service/**/*
-        - project_service/**/*
-        - user_service/**/*
-        - sbdd_service/**/*
-        - frontend/**/*
-        - app/**/*
+        - locust/**/*
+        - README.md
     - when: never   # every other commit is ignored
 
 before_script:
@@ -80,11 +77,19 @@ update_yaml_files:
     grep "image:" k8s/*.yaml || true
 
 
+    # Get the current branch name
+    CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    echo "Current branch: $CURRENT_BRANCH"
+    
+    # Configure git
     git config --global user.email "purval.patel@nuvo.ai"
     git config --global user.name "Purval"
+    
+    # Add, commit and push to the current branch
     git add k8s/*.yaml
     git commit -m "Update image tags to $IMAGE_TAG" || echo "No changes to commit"
-    git push origin master
-    # git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:${CI_COMMIT_REF_NAME}"
+    
+    # Push to the current branch
+    git push origin "$CURRENT_BRANCH"
   only:
     - master
