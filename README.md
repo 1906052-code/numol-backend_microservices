@@ -33,6 +33,7 @@ curl --location 'http://localhost:8001/user/request-otp' \
   "email": "akankshu@gmail.com"
 }'
 
+
 8003
 Verify OTP
 
