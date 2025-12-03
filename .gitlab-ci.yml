@@ -72,6 +72,7 @@ update_yaml_files:
   script: |
     # Update YAML files - sed is available in alpine
     sed -i "s|image: $DOCKER_REGISTRY/project_service:.*|image: $DOCKER_REGISTRY/project_service:$IMAGE_TAG|g" k8s/project-service-7.yaml
+    cat k8s/project-service-7.yaml
     echo "Updated YAML files:"
     grep "image:" k8s/*.yaml || true
   only:
