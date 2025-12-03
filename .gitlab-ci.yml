@@ -57,6 +57,7 @@ build_images:
 
     - echo "changing version of project-service.yaml - $DOCKER_REGISTRY - $IMAGE_TAG"
     - echo "`pwd`"
+    - ls `pwd`
     - export IMAGE_FULL="${DOCKER_REGISTRY}/project_service:$IMAGE_TAG"
     - cat k8s/project-service-7.tmp.yaml
     # - sed "s|image:.*|image: ${IMAGE_FULL//\//\\/}|" k8s/project-service-7.yaml > k8s/project-service-7.tmp.yaml
