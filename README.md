@@ -103,6 +103,7 @@ async def create_project(
 ):
     project_name = req.name
     
+    
     # 1. Check if project name already exists for this owner
     # FIX: Appended 'ALLOW FILTERING' to bypass Cassandra's safety check.
     # BEST PRACTICE NOTE: To avoid 'ALLOW FILTERING', your 'projects' table 
