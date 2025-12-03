@@ -1,6 +1,6 @@
 stages:
   - build
-  - update_yaml_files
+  - update_yaml
 
 variables:
   DOCKER_HOST: tcp://docker:2375 
@@ -64,7 +64,7 @@ build_images:
     - master   # or master
 
 update_yaml_files:
-  stage: update-yaml
+  stage: update_yaml
   image: alpine:latest  # Alpine has sed pre-installed
   needs: ["build"]
   before_script:
