@@ -110,7 +110,7 @@ argocd_sync:
   needs: ["update_yaml_files"]  # Wait for YAML updates
   before_script:
     # Install kubectl if needed
-    - apk add --no-cache kubectl curl
+    - apt-get update && apt-get install -y curl 
     # Or use: image: bitnami/kubectl:latest
   script:
     # Method 1: Sync specific applications
