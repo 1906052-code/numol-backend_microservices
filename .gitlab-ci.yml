@@ -1,5 +1,6 @@
 stages:
   - build
+  - deploy
 
 variables:
   DOCKER_HOST: tcp://docker:2375 
@@ -56,14 +57,21 @@ build_images:
     # - docker push $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG
 
     - echo "changing version of project-service.yaml - $DOCKER_REGISTRY - $IMAGE_TAG"
-    - echo "`pwd`"
-    - export IMAGE_FULL="${DOCKER_REGISTRY}/project_service:$IMAGE_TAG"
-    - cat k8s/project-service-7.yaml
-    - echo "$IMAGE_FULL"
-    - sed "s|image:.*|image: ${IMAGE_FULL//\//\\/}|" k8s/project-service-7.yaml
-    # - git add k8s/project-service-7.yaml
-    # - git commit -m "update image to ${IMAGE_TAG}" || echo "No changes to commit"
-    # - git push || echo "Push failed"
 
   only:
     - master   # or master
+
+
+deploy:
+  stage: deploy
+  image: mikefarah/yq:latest
+  script:
+    # Update image field using yq
+    - yq eval ".spec.template.spec.containers[0].image = \"${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHORT_SHA}\"" -i k8s/project-service-7.yaml
+    
+    # For multiple containers
+    - yq eval '(.spec.template.spec.containers[] | select(.name == "app").image) = "'${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHORT_SHA}'"' -i k8s/project-service-7.yaml
+    - cat k8s/project-service-7.yaml
+    # - kubectl apply -f ${K8S_DEPLOYMENT_FILE}
+  only:
+    - main
