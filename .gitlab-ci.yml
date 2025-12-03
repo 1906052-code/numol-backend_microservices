@@ -59,7 +59,7 @@ build_images:
     - echo "`pwd`"
     - ls `pwd`
     - export IMAGE_FULL="${DOCKER_REGISTRY}/project_service:$IMAGE_TAG"
-    - cat k8s/project-service-7.tmp.yaml
+    - cat k8s/project-service-7.yaml
     # - sed "s|image:.*|image: ${IMAGE_FULL//\//\\/}|" k8s/project-service-7.yaml > k8s/project-service-7.tmp.yaml
     # - git add k8s/project-service-7.yaml
     # - git commit -m "update image to ${IMAGE_TAG}" || echo "No changes to commit"
