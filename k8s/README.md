@@ -124,15 +124,15 @@ curl --location
 ## ArgoCD Deployment:
 1. Login ArgoCD -> **New App**
 2. Add below details: <br>
-**Application Name**: Name of application
-**Project Name**: Select Project
-**SYNC Policy**: Manual
-**Repository URL**: Project Git URL
-**Revision**: Branch Name. e.g. master
-**Cluster URL** : Select Cluster
-**Namespace**: Enter Namespace
+**Application Name**: Name of application <br>
+**Project Name**: Select Project <br>
+**SYNC Policy**: Manual <br>
+**Repository URL**: Project Git URL <br>
+**Revision**: Branch Name. e.g. master <br>
+**Cluster URL** : Select Cluster <br>
+**Namespace**: Enter Namespace <br>
 
-Click on **Create** button.
+Click on **Create** button. <br>
 
 ### Manual Sync Command:
 More ArgoCD commands follow this document: <br>
