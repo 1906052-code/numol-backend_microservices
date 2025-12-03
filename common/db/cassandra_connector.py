@@ -118,62 +118,57 @@ SCHEMA_DEFINITIONS = {
     ) WITH CLUSTERING ORDER BY (sbdd_id DESC);
     """,
 
-
-    "sbdd_checkpoint_job_final_state": """
-    CREATE TABLE IF NOT EXISTS sbdd_checkpoint_job_final_state (
-        job_id uuid PRIMARY KEY,
-        experiment_id uuid,
-        sbdd_id uuid,
-        final_cycle int,
-        event_time timestamp,
-        total_checkpoints_found int,
-        all_checkpoints text,
-        path text
-    );
-    """,
-
     "sbdd_molecule_generation_data": """
     CREATE TABLE IF NOT EXISTS sbdd_molecule_generation_data (
-        generation_session_id UUID,
-        molecule_id UUID,
-        job_id UUID,
-        experiment_id UUID,
-        sbdd_id UUID,
-        checkpoint_path TEXT,
-        generation_timestamp TIMESTAMP,
-
-        box_center_x TEXT,
-        box_center_y TEXT,
-        box_center_z TEXT,
-        box_size_x TEXT,
-        box_size_y TEXT,
-        box_size_z TEXT,
-
-        num_molecules TEXT,
-        total_molecules TEXT,
-        filtered_count TEXT,
-        molecule_number INT,
-
-        smiles TEXT,
-        status TEXT,
-        progress_percentage TEXT,
-        estimated_time_remaining TEXT,
-
-        descriptors TEXT,
-        docking_score TEXT,
-        interaction_score TEXT,
-        docked_pdb_path TEXT,          -- renamed to match code
-        pdb_reorganized TEXT,
-        prediction_response TEXT,
-        raw_json TEXT,
-
+        generation_session_id uuid,
+        molecule_number int,
+        category_analysis_json text,
+        docked_pdb_path text,
+        docking_score text,
+        estimated_time_remaining text,
+        experiment_id uuid,
+        filtered_count int,
+        generation_timestamp timestamp,
+        interaction_score text,
+        job_id uuid,
+        molecular_weight text,
+        molecule_id uuid,
+        prediction_response_compound text,
+        progress_percentage text,
+        raw_json text,
+        sbdd_id uuid,
+        smiles text,
+        status text,
+        total_molecules int,
+        category_analysis list<frozen<map<text, int>>>,
         PRIMARY KEY (generation_session_id, molecule_number)
-    ) WITH CLUSTERING ORDER BY (molecule_number ASC);
+    ) WITH CLUSTERING ORDER BY (molecule_number ASC)
+        AND additional_write_policy = '99p'
+        AND bloom_filter_fp_chance = 0.01
+        AND caching = {'keys': 'ALL', 'rows_per_partition': 'NONE'}
+        AND cdc = false
+        AND comment = 'FINAL SBDD MOLECULE GENERATION TABLE - DEC 2025 - EVERYTHING PRESERVED'
+        AND compaction = {
+            'class': 'org.apache.cassandra.db.compaction.SizeTieredCompactionStrategy',
+            'max_threshold': '32',
+            'min_threshold': '4'
+        }
+        AND compression = {
+            'chunk_length_in_kb': '16',
+            'class': 'org.apache.cassandra.io.compress.LZ4Compressor'
+        }
+        AND memtable = 'default'
+        AND crc_check_chance = 1.0
+        AND default_time_to_live = 0
+        AND extensions = {}
+        AND gc_grace_seconds = 864000
+        AND max_index_interval = 2048
+        AND memtable_flush_period_in_ms = 0
+        AND min_index_interval = 128
+        AND read_repair = 'BLOCKING'
+        AND speculative_retry = '99p';
     """,
 
-
-
-    
 
 }
 
