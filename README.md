@@ -10,7 +10,6 @@ http://localhost:8089/  --- locust
 
 Register
 
-
 curl --location 'http://127.0.0.1:8001/user/register' \
 --header 'Content-Type: application/json' \
 --data-raw '{"name":"akankshu","email":"akankshu@gmail.com", "password":"akankshu1112"}'
