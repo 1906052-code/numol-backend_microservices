@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: sbdd-service
-        image: docker.merai.app/numol/sbdd_service:15ceb1a0
+        image: docker.merai.app/numol/sbdd_service:51aad73f
         env:
         - name: KAFKA_BROKER
           value: "kafka:9092"
