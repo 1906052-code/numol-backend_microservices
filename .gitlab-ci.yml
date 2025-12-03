@@ -9,27 +9,27 @@ variables:
   DOCKER_REGISTRY: docker.merai.app/numol
   IMAGE_TAG: $CI_COMMIT_SHORT_SHA   # automatically uses the short SHA of the commit
 
-# workflow:
-#   rules:
-#     # 1️Skip pipeline if commit is made by ArgoCD Image Updater
-#     - if: '$CI_COMMIT_MESSAGE =~ /argocd-image-updater/'
-#       when: never
+workflow:
+  rules:
+    # 1️Skip pipeline if commit is made by ArgoCD Image Updater
+    - if: '$CI_COMMIT_MESSAGE =~ /argocd-image-updater/'
+      when: never
 
-#     # # 2️Skip pipeline if commit message says "update image tag"
-#     - if: '$CI_COMMIT_MESSAGE =~ /update image tag/i'
-#       when: never
+    # # 2️Skip pipeline if commit message says "update image tag"
+    - if: '$CI_COMMIT_MESSAGE =~ /update image tag/i'
+      when: never
 
-#     # 3️Run pipeline only if service code changed (not k8s YAML)
-#     - changes:
-#         - services/**/*        # your backend/services code
-#         - common/**/*
-#         - sbdd_generation_service/**/*
-#         - project_service/**/*
-#         - user_service/**/*
-#         - sbdd_service/**/*
-#         - frontend/**/*
-#         - app/**/*
-#     - when: never   # every other commit is ignored
+    # 3️Run pipeline only if service code changed (not k8s YAML)
+    - changes:
+        - services/**/*        # your backend/services code
+        - common/**/*
+        - sbdd_generation_service/**/*
+        - project_service/**/*
+        - user_service/**/*
+        - sbdd_service/**/*
+        - frontend/**/*
+        - app/**/*
+    - when: never   # every other commit is ignored
 
 before_script:
   - echo "User  $DOCKER_USERNAME"
@@ -72,8 +72,19 @@ update_yaml_files:
   script: |
     # Update YAML files - sed is available in alpine
     sed -i "s|image: $DOCKER_REGISTRY/project_service:.*|image: $DOCKER_REGISTRY/project_service:$IMAGE_TAG|g" k8s/project-service-7.yaml
-    cat k8s/project-service-7.yaml
+    sed -i "s|image: $DOCKER_REGISTRY/sbdd_generation_service_api:.*|image: $DOCKER_REGISTRY/sbdd_generation_service_api:$IMAGE_TAG|g" k8s/sbdd-generation-api-9.yaml
+    sed -i "s|image: $DOCKER_REGISTRY/sbdd_generation_service_worker:.*|image: $DOCKER_REGISTRY/sbdd_generation_service_worker:$IMAGE_TAG|g" k8s/sbdd-generation-worker-10.yaml
+    sed -i "s|image: $DOCKER_REGISTRY/sbdd_service:.*|image: $DOCKER_REGISTRY/sbdd_service:$IMAGE_TAG|g" k8s/sbdd-service-8.yaml
+    sed -i "s|image: $DOCKER_REGISTRY/user_service:.*|image: $DOCKER_REGISTRY/user_service:$IMAGE_TAG|g" k8s/user-service-6.yaml
     echo "Updated YAML files:"
     grep "image:" k8s/*.yaml || true
+
+
+    git config --global user.email "purval.patel@nuvo.ai"
+    git config --global user.name "Purval"
+    git add k8s/*.yaml
+    git commit -m "Update image tags to $IMAGE_TAG" || echo "No changes to commit"
+    git push origin master
+    # git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:${CI_COMMIT_REF_NAME}"
   only:
     - master
