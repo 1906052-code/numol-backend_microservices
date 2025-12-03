@@ -65,7 +65,6 @@ curl --location 'http://127.0.0.1:8002/experiment/92db94be-9ec2-4544-ad1c-ae30d8
 }'
 
 
-
 upload-PDB and the saikat’s prediction API requests
 
 curl --location 'http://localhost:8003/sbdd/2a677494-635a-494e-a063-e64f298a87df/sbdd/upload-pdb' \
