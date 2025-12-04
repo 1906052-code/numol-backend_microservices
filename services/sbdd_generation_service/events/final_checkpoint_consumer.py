@@ -49,7 +49,7 @@ def start_kafka_listener():
                 for tp, messages in msg_pack.items():
                     for message in messages:
                         print("\n" + "="*70)
-                        print("FINAL CHECKPOINT EVENT RECEIVED")
+                        print(f"\n{'='*40} FINAL CHECKPOINT EVENT RECEIVED FROM PRODUCER {'='*40}")
                         print("="*70)
                         data = message.value
                         print(f"JOB ID        : {data.get('job_id')}")
