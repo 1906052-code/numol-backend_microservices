@@ -1,17 +1,14 @@
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: project-service-scaled
+  name: project-service-external
   namespace: numol
 spec:
   scaleTargetRef:
     name: project-service
   minReplicaCount: 0
   maxReplicaCount: 5
-  cooldownPeriod: 30
-  pollingInterval: 15
   triggers:
-  - type: tcp
+  - type: external
     metadata:
-      host: project-service.numol.svc.cluster.local
-      port: "8000"
+      scalerAddress: "http://project-service.numol.svc.cluster.local:8000/health"
