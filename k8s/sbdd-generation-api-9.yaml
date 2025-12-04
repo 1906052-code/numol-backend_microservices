@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: sbdd-generation-api
-        image: docker.merai.app/numol/sbdd_generation_service_api:79b40b23
+        image: docker.merai.app/numol/sbdd_generation_service_api:815dfded
         command: ["uvicorn", "services.sbdd_generation_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
         env:
         - name: KAFKA_BROKER
