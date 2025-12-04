@@ -1,16 +1,17 @@
 apiVersion: http.keda.sh/v1alpha1
 kind: HTTPScaledObject
 metadata:
-  name: project-service-scale
+  name: project-service-scaler
   namespace: numol
 spec:
+  hosts:
+    - project-service.numol.svc.cluster.local  # or your ingress domain
   scaleTargetRef:
-    name: project-service       # Deployment name
-    service: project-service    # Service name (REQUIRED)
-    port: 8000                  # Target port
-
+    name: project-service
+    kind: Deployment
+    service: project-service
+    port: 8002
   replicas:
-    min: 0
-    max: 5
-
-  targetPendingRequests: 5
+    min: 0                    # Scale to zero when no traffic
+    max: 10                   # Maximum replicas
+  targetPendingRequests: 100
