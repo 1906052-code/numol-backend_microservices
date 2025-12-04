@@ -28,7 +28,7 @@ INFERENCE_URL = "http://10.10.110.21:2253/generate_molecules/"
 # BATCHED INSERT GLOBALS — SAFE & FAST
 _insert_buffer = []
 _buffer_lock = asyncio.Lock()
-MAX_BATCH_SIZE = 100  # 100 inserts per batch = perfect balance
+MAX_BATCH_SIZE = 150  # 150 inserts per batch = perfect balance
 
 
 def run_async(coro):
@@ -183,7 +183,7 @@ async def call_inference_server(
             if _insert_buffer:
                 try:
                     execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
-                    print(f"KAFKA → [DB] FINAL FLUSH when number of molecules is less tyhan 100 =======>>>>>>>>>>: {len(_insert_buffer)} remaining molecules saved")
+                    print(f"KAFKA → [DB] FINAL FLUSH when number of molecules is less than 100 =======>>>>>>>>>>: {len(_insert_buffer)} remaining molecules saved")
                     _insert_buffer.clear()
                 except Exception as final_err:
                     print(f"KAFKA → [ERROR] Final flush failed: {final_err}")
