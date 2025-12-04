@@ -26,20 +26,24 @@ spec:
         # -----------------------
         # Health Checks Added
         # -----------------------
-        # 🟢 TCP-based liveness probe (checks if app is reachable)
         livenessProbe:
-          tcpSocket:
+          httpGet:
+            path: /health
             port: 8000
-          initialDelaySeconds: 5     # wait before first check
-          periodSeconds: 10          # check every 10s
-          failureThreshold: 3        # after 3 failures, restart
+          initialDelaySeconds: 10
+          periodSeconds: 20
+          timeoutSeconds: 2
+          failureThreshold: 3
 
-        # 🟢 TCP-based readiness probe (checks if app is ready for traffic)
+        # ✅ Readiness probe
         readinessProbe:
-          tcpSocket:
+          httpGet:
+            path: /health
             port: 8000
-          initialDelaySeconds: 3
+          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
 
 ---
 apiVersion: v1
