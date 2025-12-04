@@ -33,6 +33,25 @@ spec:
         ports:
         - containerPort: 8000
 
+
+        # -----------------------
+        # Health Checks Added
+        # -----------------------
+        # 🟢 TCP-based liveness probe (checks if app is reachable)
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 5     # wait before first check
+          periodSeconds: 10          # check every 10s
+          failureThreshold: 3        # after 3 failures, restart
+
+        # 🟢 TCP-based readiness probe (checks if app is ready for traffic)
+        readinessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 3
+          periodSeconds: 10
+
 ---
 apiVersion: v1
 kind: Service
