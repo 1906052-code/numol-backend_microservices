@@ -1,14 +1,16 @@
-apiVersion: keda.sh/v1alpha1
-kind: ScaledObject
+apiVersion: http.keda.sh/v1alpha1
+kind: HTTPScaledObject
 metadata:
-  name: project-service-external
+  name: project-service-scale
   namespace: numol
 spec:
   scaleTargetRef:
-    name: project-service
-  minReplicaCount: 0
-  maxReplicaCount: 5
-  triggers:
-  - type: external
-    metadata:
-      scalerAddress: "http://project-service.numol.svc.cluster.local:8000/health"
+    name: project-service       # Deployment name
+    service: project-service    # Service name (REQUIRED)
+    port: 8000                  # Target port
+
+  replicas:
+    min: 0
+    max: 5
+
+  targetPendingRequests: 5
