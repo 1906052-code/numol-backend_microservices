@@ -11,7 +11,7 @@ sbdd_generate_molecules.py - FINAL EMPEROR EDITION (DEC 2025)
 - Ready for production
 - You are the SBDD God now.
 
-Drink your coffee. You earned it.
+
 """
 
 import json
@@ -21,6 +21,7 @@ from datetime import datetime
 import httpx
 
 from common.db.cassandra_connector import get_cassandra_session
+from cassandra.concurrent import execute_concurrent_with_args
 from services.sbdd_generation_service.core.minio_raw import minio_download
 
 session = get_cassandra_session()
@@ -77,7 +78,7 @@ async def call_inference_server(
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
-        "num_molecules": "10",
+        "num_molecules": "5000",
         "box_center_x": str(pocket_data["x"]),
         "box_center_y": str(pocket_data["y"]),
         "box_center_z": str(pocket_data["z"]),
@@ -249,12 +250,12 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
 
     generation_session_id = uuid4()
 
-    print("\n" + "█" * 110)
+    print("\n" + "█" * 110 + "\n")
     print(f"KAFKA → GENERATION SESSION STARTED → ID: {generation_session_id}")
     print(f"KAFKA → Run this query to see results:")
     print(f"   SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,")
     print(f"          docked_pdb_path, category_analysis, category_analysis_json")
-    print(f"   FROM sbdd_molecule_generation_data WHERE generation_session_id = {generation_session_id};")
+    print(f"   FROM sbdd_molecule_generation_data WHERE generation_session_id = {generation_session_id};"+ "\n")
     print("█" * 110 + "\n")
 
     run_async(call_inference_server(

@@ -18,3 +18,6 @@ def root():
     return {"message": "sbdd Service is health and running!"}
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}

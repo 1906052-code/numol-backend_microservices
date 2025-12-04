@@ -45,3 +45,4 @@ async def send_kafka_message(topic: str, message: dict):
     except Exception as e:
         print(f"[{datetime.now()}] [KAFKA PRODUCER] ❌ Failed sending to topic '{topic}'. Error: {e}")
         raise e
+

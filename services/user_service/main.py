@@ -10,3 +10,7 @@ app.include_router(login.router, prefix="/user", tags=["authentication"])
 @app.get("/")
 def root():
     return {"message": "User Service is running!"}
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}

@@ -12,3 +12,7 @@ app.include_router(experiment, prefix="/experiment", tags=["Experiment Registrat
 @app.get("/project-service/health")
 def root():
     return {"message": "Project Service is running!"}
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}

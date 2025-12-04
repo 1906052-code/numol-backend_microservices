@@ -169,7 +169,6 @@ SCHEMA_DEFINITIONS = {
         AND speculative_retry = '99p';
     """,
 
-
 }
 
 

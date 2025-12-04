@@ -19,3 +19,7 @@ def health():
         "service": "sbdd_generation_service_api is running and returning the response!!!",
         "message": "API Service is healthy."
     }
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
