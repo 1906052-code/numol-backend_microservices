@@ -9,9 +9,7 @@ from kafka.errors import NoBrokersAvailable
 from kafka import TopicPartition
 from kafka.structs import OffsetAndMetadata
 
-
 from services.sbdd_generation_service.core.sbdd_generate_molecules import sbdd_molecule_gen
-
 
 # -------------------------------------------------------------
 # BACKGROUND WORKER (Runs long SBDD generation WITHOUT blocking)
