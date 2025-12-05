@@ -7,6 +7,8 @@ from threading import Thread
 from kafka import KafkaConsumer
 from kafka.errors import NoBrokersAvailable
 from kafka import TopicPartition
+from kafka.structs import OffsetAndMetadata
+
 
 
 from services.sbdd_generation_service.core.sbdd_generate_molecules import sbdd_molecule_gen
@@ -27,7 +29,9 @@ def background_generate(data, consumer, message):
 
         # EXACTLY-ONCE: commit offset AFTER job is safely started
         tp = TopicPartition(message.topic, message.partition)
-        consumer.commit({tp: message.offset + 1})
+        offset_meta = OffsetAndMetadata(message.offset + 1, None)
+        consumer.commit({tp: offset_meta})
+
 
         print(f"[KAFKA] Offset committed for job {data.get('job_id')}")
 
