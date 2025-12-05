@@ -27,7 +27,7 @@ def background_generate(data, consumer, message):
         # EXACTLY-ONCE: commit offset AFTER job is safely started
         tp = TopicPartition(message.topic, message.partition)
         offset_meta = OffsetAndMetadata(message.offset + 1, None, None)
-        consumer.commit({tp: message.offset + 1})
+        consumer.commit()
 
         print(f"[KAFKA] Offset committed for job {data.get('job_id')}")
 
