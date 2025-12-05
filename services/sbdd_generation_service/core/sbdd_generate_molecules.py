@@ -89,7 +89,9 @@ async def call_inference_server(
         "box_size_z": str(pocket_data["depth"]),
     }
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(connect=60.0, read=3600.0, write=300.0, pool=60.0)) as client:
+    # async with httpx.AsyncClient(timeout=httpx.Timeout(connect=60.0, read=3600.0, write=300.0, pool=60.0)) as client:
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(connect=300.0,read=7200.0, write=300.0,pool=300.0)) as client:
         try:
             async with client.stream("POST", INFERENCE_URL, data=data, files=files) as resp:
                 if resp.status_code != 200:
