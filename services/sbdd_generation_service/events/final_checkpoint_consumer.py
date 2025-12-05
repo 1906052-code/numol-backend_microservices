@@ -26,7 +26,7 @@ def background_generate(data, consumer, message):
 
         # EXACTLY-ONCE: commit offset AFTER job is safely started
         tp = TopicPartition(message.topic, message.partition)
-        offset_meta = OffsetAndMetadata(message.offset + 1, None)
+        offset_meta = OffsetAndMetadata(message.offset + 1, None, None)
         consumer.commit({tp: offset_meta})
 
 
