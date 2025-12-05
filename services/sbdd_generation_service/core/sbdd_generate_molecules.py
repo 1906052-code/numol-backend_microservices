@@ -262,3 +262,4 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     print("█" * 110)
     print("\n")
     print("\n")
+    
