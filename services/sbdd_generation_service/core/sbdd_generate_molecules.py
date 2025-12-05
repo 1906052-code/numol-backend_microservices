@@ -81,7 +81,7 @@ async def call_inference_server(
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
-        "num_molecules": "20",  # NOW SUPPORTS 10K
+        "num_molecules": "10",  # NOW SUPPORTS 10K
         "box_center_x": str(pocket_data["x"]),
         "box_center_y": str(pocket_data["y"]),
         "box_center_z": str(pocket_data["z"]),
@@ -195,9 +195,9 @@ async def call_inference_server(
 
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
-    print(f"\n{'='*90} EVENT GOT BY THE CONSUMER SUCCESSFULLY \n{'='*90}")
+    print(f"\n{'='*40} EVENT GOT BY THE CONSUMER SUCCESSFULLY \n{'='*40}")
     print(f"KAFKA → Job: {job_id} | Experiment: {experiment_id}")
-    print(f"KAFKA → Full payload:\n{json.dumps(final_state, indent=2)}")
+    # print(f"KAFKA → Full payload:\n{json.dumps(final_state, indent=2)}")
 
     paths = final_state.get("path", [])
     if not paths:
