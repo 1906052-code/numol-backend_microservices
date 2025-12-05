@@ -61,7 +61,6 @@ INSERT_QUERY = """
     )
 """
 
-
 async def call_inference_server(
     pdb_bytes: bytes,
     checkpoint_path: str,
