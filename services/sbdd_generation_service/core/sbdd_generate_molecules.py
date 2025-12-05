@@ -81,7 +81,7 @@ async def call_inference_server(
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
-        "num_molecules": "1000",  # NOW SUPPORTS 10K
+        "num_molecules": "1000000",  # NOW SUPPORTS 1 million
         "box_center_x": str(pocket_data["x"]),
         "box_center_y": str(pocket_data["y"]),
         "box_center_z": str(pocket_data["z"]),
@@ -158,14 +158,14 @@ async def call_inference_server(
                             if len(_insert_buffer) >= MAX_BATCH_SIZE:
                                 try:
                                     execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
-                                    print(f"KAFKA → flushed for session ID ==============>>>>>>>>>>: {generation_session_id}")
-                                    print(f"KAFKA → [DB] FLUSHED {len(_insert_buffer)} molecules to Cassandra")
+                                    print(f"KAFKA → flushed for session ID ==============>>>>>>>>>>: {generation_session_id} IN BATCHES")
+                                    print(f"KAFKA → [DATABASE] FLUSHED IN BATCHES {len(_insert_buffer)} molecules to Cassandra")
                                     _insert_buffer.clear()
                                 except Exception as batch_err:
                                     print(f"KAFKA → [ERROR] Batch insert failed: {batch_err}")
 
                         print(
-                            f"KAFKA → [DB] SAVED MOLECULE {js.get('molecule_number')} | "
+                            f"KAFKA → MOLECULE {js.get('molecule_number')} | "
                             f"Docking: {js.get('docking_score')} | Interaction: {js.get('interaction_score')} | "
                             f"MW: {mw} | Status: {js.get('status')} | "
                             f"Simplified Categories: {len(category_analysis_frozen)} | "
