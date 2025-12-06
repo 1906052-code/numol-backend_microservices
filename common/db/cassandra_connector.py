@@ -48,6 +48,7 @@ SCHEMA_DEFINITIONS = {
         email text PRIMARY KEY,
         name text,
         password text,
+        user_id uuid,
         created_at timestamp
     );
     """,

@@ -5,6 +5,7 @@ from common.db.cassandra_connector import get_cassandra_session
 from common.kafka.producer import send_kafka_message
 from common.models.events import UserRegisteredEvent
 import os, asyncio
+import uuid  # ← ADD THIS
 
 router = APIRouter()
 session = get_cassandra_session()
@@ -33,13 +34,15 @@ async def register_user(req: RegisterRequest):
 
     # 2. Insert into Cassandra (now includes the 'password' column)
     # NOTE: You must run the CQL command 'ALTER TABLE users ADD password text;' first.
+
+    user_id = uuid.uuid4()  # ← Beautiful, unique, never repeats
     session.execute(
         """
         INSERT INTO users (email, name, password, created_at)
-        VALUES (%s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s)
         """,
         # 4 parameters for (email, name, password, created_at)
-        (req.email, req.name, hashed_password, datetime.utcnow()), 
+        (req.email, req.name, hashed_password, user_id, datetime.utcnow()), 
     )
     print(f"✅ User inserted in Cassandra: {req.email}")
 
@@ -47,6 +50,7 @@ async def register_user(req: RegisterRequest):
     event = UserRegisteredEvent(
     email=req.email,
     name=req.name,
+    user_id=str(user_id),
     password=req.password,
     created_at=datetime.utcnow().isoformat()   # ✔ Convert to string
 
@@ -55,4 +59,4 @@ async def register_user(req: RegisterRequest):
     asyncio.create_task(send_kafka_message(TOPIC, event))
     
 
-    return {"message": f"User {req.email} registered successfully"}
+    return {"message": f"User {req.email} registered successfully", "user_id": str(user_id)}
