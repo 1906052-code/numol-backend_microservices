@@ -3,10 +3,7 @@ from routes.project import router as project
 from routes.experiment import router as experiment
 from fastapi.middleware.cors import CORSMiddleware
 
-
-
 app = FastAPI(title="Project Service")
-
 
 origins = ["*"]   # Or restrict to frontend IP/domain later
 

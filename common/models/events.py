@@ -15,7 +15,7 @@ class ProjectRegisterEvent(BaseModel):
     """
     Event fired when a new project is created, for downstream consumers (like search or analytics).
     """
-    project_id: str(project_id)# Use Pydantic type, not a hardcoded string
+    project_id: str # Use Pydantic type, not a hardcoded string
     owner_id: str # Critical for linking the project to the user
     project_name: str
     project_description: Optional[str] = None
