@@ -80,7 +80,8 @@ async def create_project(
         project_name=project_name, 
         project_description=req.description, 
         status=project_status, 
-        created_at=now
+        created_at=now.isoformat()
+
     ).dict()
     asyncio.create_task(send_kafka_message(TOPIC, event))
 

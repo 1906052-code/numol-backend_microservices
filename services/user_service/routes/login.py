@@ -120,13 +120,12 @@ async def verify_otp(req: OTPVerify):
     session.execute("DELETE FROM otps WHERE email=%s", [req.email])
 
     user_details = session.execute(
-        "SELECT name, email FROM users WHERE email=%s", [req.email]
+        "SELECT name, email, user_id FROM users WHERE email=%s", [req.email]
     ).one()
 
     return {
-    "message": f"User {user_row.name} logged in successfully via password.",
-    "email": user_row.email,
-    "name": user_row.name,          # ← ADD THIS
-    "user_id": str(user_row.user_id)  # ← ADD THIS
+        "message": f"User {user_details.name} logged in successfully via OTP.",
+        "email": user_details.email,
+        "name": user_details.name,
+        "user_id": str(user_details.user_id)
     }
-
