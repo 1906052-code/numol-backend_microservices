@@ -38,7 +38,7 @@ async def register_user(req: RegisterRequest):
     user_id = uuid.uuid4()  # ← Beautiful, unique, never repeats
     session.execute(
         """
-        INSERT INTO users (email, name, password, created_at)
+        INSERT INTO users (email, name, password, user_id, created_at)
         VALUES (%s, %s, %s, %s, %s)
         """,
         # 4 parameters for (email, name, password, created_at)
