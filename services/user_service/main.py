@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from routes import register, login
+from fastapi.middleware.cors import CORSMiddleware
+
 
 app = FastAPI(title="User Service")
 
