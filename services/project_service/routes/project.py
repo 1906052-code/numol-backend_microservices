@@ -75,7 +75,7 @@ async def create_project(
     # 3. Send Kafka event (Already correct)
     # The Pydantic .dict() method converts UUID to str, which prevents the UUID serialization error in Kafka.
     event = ProjectRegisterEvent(
-        project_id=project_id,
+        project_id=str(project_id),
         owner_id=owner_id,
         project_name=project_name, 
         project_description=req.description, 
