@@ -124,7 +124,9 @@ async def verify_otp(req: OTPVerify):
     ).one()
 
     return {
-        "message": f"User {user_details.name} logged in successfully via OTP.",
-        "email": user_details.email,
-        "token": "SECURELY_GENERATED_JWT_TOKEN_HERE" 
+    "message": f"User {user_row.name} logged in successfully via password.",
+    "email": user_row.email,
+    "name": user_row.name,          # ← ADD THIS
+    "user_id": str(user_row.user_id)  # ← ADD THIS
     }
+
