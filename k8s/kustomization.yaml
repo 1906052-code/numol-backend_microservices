@@ -1,6 +1,6 @@
 resources:
-  - namespace-1.yaml
-  - cassandra-4.yaml
+#  - namespace-1.yaml
+#  - cassandra-4.yaml
   - project-service-7.yaml
   - user-service-6.yaml
   - sbdd-service-8.yaml
