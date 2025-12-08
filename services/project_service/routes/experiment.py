@@ -91,7 +91,7 @@ TOPIC = os.getenv("EXPERIMENT_RED_TOPIC", "experiment_registered")
 #     event = {
 #         "experiment_id": str(experiment_id),    # FIX 1
 #         "project_id": str(project_uuid),        # FIX 2
-#         "owner_id": owner_uuid,
+#         "owner_id": owner_id,
 #         "experiment_name": experiment_name,
 #         "experiment_description": req.description,
 #         "status": experiment_status,
@@ -108,83 +108,6 @@ TOPIC = os.getenv("EXPERIMENT_RED_TOPIC", "experiment_registered")
 #         "experiment_description": req.description,
 #         "created_at": now.isoformat()
 #     }
-
-
-@router.post("/{project_id}/create-experiments", status_code=status.HTTP_201_CREATED)
-async def create_experiment(
-    req: ExperimentBase,
-    project_id: str = Path(..., description="UUID of the project"),
-    owner_id: str = Query(..., description="Owner ID of the user"),
-):
-
-    # Clean
-    project_id = project_id.strip()
-
-    # Convert IDs
-    try:
-        project_uuid = UUID(project_id)
-    except:
-        raise HTTPException(400, "Invalid project_id")
-
-    try:
-        owner_uuid = UUID(owner_id)
-    except:
-        raise HTTPException(400, "owner_id must be a UUID")
-
-    experiment_name = req.name
-
-    # Check existing
-    try:
-        existing = session.execute(
-            """
-            SELECT experiment_name FROM experiments
-            WHERE project_id=%s AND experiment_name=%s
-            ALLOW FILTERING
-            """,
-            [project_uuid, experiment_name]
-        ).one()
-    except Exception as e:
-        print("Query error:", e)
-        raise HTTPException(500, "Database error during existence check.")
-
-    if existing:
-        raise HTTPException(400, "Experiment already exists in this project.")
-
-    # Create experiment
-    experiment_id = uuid4()
-    now = datetime.utcnow()
-
-    try:
-        session.execute(
-            """
-            INSERT INTO experiments (
-                experiment_id, project_id, owner_id,
-                experiment_name, experiment_description,
-                status, created_at, updated_at
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                experiment_id,
-                project_uuid,
-                owner_uuid,     # 👈 FIXED
-                experiment_name,
-                req.description,
-                "active",
-                now,
-                now
-            )
-        )
-    except Exception as e:
-        print("Insert error:", e)
-        raise HTTPException(500, "Failed to insert experiment.")
-
-    return {
-        "message": "Experiment created",
-        "project_id": str(project_uuid),
-        "experiment_id": str(experiment_id),
-        "created_at": now.isoformat()
-    }
 
 
 
@@ -255,12 +178,107 @@ async def create_experiment(
 #         "total_experiments": len(experiments),
 #         "experiments": experiments
 #     }
+from fastapi import APIRouter, HTTPException, status, Query, Path
+from pydantic import BaseModel
+from datetime import datetime
+from uuid import uuid4, UUID
+import os, asyncio
+
+from common.db.cassandra_connector import get_cassandra_session
+from common.kafka.producer import send_kafka_message
+
+class ExperimentBase(BaseModel):
+    name: str
+    description: str
+
+router = APIRouter()
+session = get_cassandra_session()
+TOPIC = os.getenv("EXPERIMENT_RED_TOPIC", "experiment_registered")
+
+
+@router.post("/{project_id}/create-experiments", status_code=status.HTTP_201_CREATED)
+async def create_experiment(
+    req: ExperimentBase,
+    project_id: str = Path(...),
+    owner_id: str = Query(...)
+):
+
+    project_id = project_id.strip()
+
+    # Convert to UUIDs
+    try:
+        project_uuid = UUID(project_id)
+    except:
+        raise HTTPException(400, "Invalid project_id")
+
+    try:
+        owner_uuid = UUID(owner_id)
+    except:
+        raise HTTPException(400, "Invalid owner_id (must be UUID)")
+
+    experiment_name = req.name
+
+    # Check duplicate experiment name
+    try:
+        existing = session.execute(
+            """
+            SELECT experiment_name FROM experiments
+            WHERE project_id=%s AND experiment_name=%s
+            ALLOW FILTERING
+            """,
+            [project_uuid, experiment_name]
+        ).one()
+    except Exception as e:
+        print("Existence check error:", e)
+        raise HTTPException(500, "Database error checking experiment name")
+
+    if existing:
+        raise HTTPException(400, "Experiment already exists in this project.")
+
+    # Insert
+    experiment_id = uuid4()
+    now = datetime.utcnow()
+
+    try:
+        session.execute(
+            """
+            INSERT INTO experiments (
+                experiment_id, project_id, owner_id,
+                experiment_name, experiment_description,
+                status, created_at, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                experiment_id,
+                project_uuid,
+                owner_uuid,   # ✔ correct column name
+                experiment_name,
+                req.description,
+                "active",
+                now,
+                now
+            )
+        )
+    except Exception as e:
+        print("Insert ERROR:", e)
+        raise HTTPException(500, "Failed to insert experiment")
+
+    # Response
+    return {
+        "message": "Experiment created",
+        "project_id": str(project_uuid),
+        "experiment_id": str(experiment_id),
+        "created_at": now.isoformat()
+    }
+
 
 @router.get("/{project_id}/list-experiments", status_code=status.HTTP_200_OK)
 async def list_experiments(
     project_id: str = Path(...),
     owner_id: str = Query(...)
 ):
+
     project_id = project_id.strip()
 
     try:
@@ -271,7 +289,7 @@ async def list_experiments(
     try:
         owner_uuid = UUID(owner_id)
     except:
-        raise HTTPException(400, "owner_id must be a UUID")
+        raise HTTPException(400, "Invalid owner_id")
 
     try:
         rows = session.execute(
@@ -282,22 +300,23 @@ async def list_experiments(
             WHERE project_id=%s AND owner_id=%s
             ALLOW FILTERING
             """,
-            [project_uuid, owner_uuid]   # 👈 FIXED
+            [project_uuid, owner_uuid]  # ✔ correct column name
         )
     except Exception as e:
-        print("DB ERROR:", e)
-        raise HTTPException(500, "Error retrieving experiments.")
+        print("SELECT error:", e)
+        raise HTTPException(500, "Database error retrieving experiments")
 
-    experiments = []
-    for r in rows:
-        experiments.append({
+    experiments = [
+        {
             "experiment_id": str(r.experiment_id),
             "experiment_name": r.experiment_name,
             "experiment_description": r.experiment_description,
             "status": r.status,
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "updated_at": r.updated_at.isoformat() if r.updated_at else None
-        })
+        }
+        for r in rows
+    ]
 
     return {
         "project_id": str(project_uuid),
