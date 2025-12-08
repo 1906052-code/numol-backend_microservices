@@ -178,6 +178,10 @@ TOPIC = os.getenv("EXPERIMENT_RED_TOPIC", "experiment_registered")
 #         "total_experiments": len(experiments),
 #         "experiments": experiments
 #     }
+
+
+
+
 from fastapi import APIRouter, HTTPException, status, Query, Path
 from pydantic import BaseModel
 from datetime import datetime
