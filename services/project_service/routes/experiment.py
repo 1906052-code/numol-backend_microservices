@@ -102,3 +102,66 @@ async def create_experiment(
         "experiment_description": req.description,
         "created_at": now.isoformat()
     }
+
+
+
+
+@router.get("/{project_id}/list-experiments", status_code=status.HTTP_200_OK)
+async def list_experiments(
+    project_id: str = Path(..., description="UUID of the project"),
+    owner_id: str = Query(..., description="Owner ID of the user"),
+):
+    """
+    Fetch all experiments under a specific project.
+    """
+
+    # -----------------------------
+    # 1. Validate project UUID
+    # -----------------------------
+    project_id = project_id.strip()
+    try:
+        project_uuid = UUID(project_id)
+    except:
+        raise HTTPException(400, "Invalid project_id (must be UUID).")
+
+    # -----------------------------
+    # 2. Fetch experiments
+    # -----------------------------
+    try:
+        rows = session.execute(
+            """
+            SELECT experiment_id, experiment_name, experiment_description,
+                   status, created_at, updated_at
+            FROM experiments
+            WHERE project_id=%s AND owner_id=%s
+            ALLOW FILTERING
+            """,
+            [project_uuid, owner_id]
+        )
+    except Exception as e:
+        print("DB ERROR:", e)
+        raise HTTPException(500, "Database error while retrieving experiments.")
+
+    # -----------------------------
+    # 3. Format JSON-safe output
+    # -----------------------------
+    experiments = []
+    for r in rows:
+        experiments.append({
+            "experiment_id": str(r.experiment_id),
+            "experiment_name": r.experiment_name,
+            "experiment_description": r.experiment_description,
+            "status": r.status,
+            "created_at": r.created_at.isoformat() if isinstance(r.created_at, datetime) else None,
+            "updated_at": r.updated_at.isoformat() if isinstance(r.updated_at, datetime) else None
+        })
+
+    # -----------------------------
+    # 4. Final Response
+    # -----------------------------
+    return {
+        "project_id": str(project_uuid),
+        "owner_id": owner_id,
+        "total_experiments": len(experiments),
+        "experiments": experiments
+    }
