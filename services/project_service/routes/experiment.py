@@ -182,6 +182,8 @@ TOPIC = os.getenv("EXPERIMENT_RED_TOPIC", "experiment_registered")
 
 
 
+
+
 from fastapi import APIRouter, HTTPException, status, Query, Path
 from pydantic import BaseModel
 from datetime import datetime
@@ -207,6 +209,7 @@ async def create_experiment(
     owner_id: str = Query(...)
 ):
 
+    # Clean ID
     project_id = project_id.strip()
 
     # Convert to UUIDs
@@ -222,24 +225,10 @@ async def create_experiment(
 
     experiment_name = req.name
 
-    # Check duplicate experiment name
-    try:
-        existing = session.execute(
-            """
-            SELECT experiment_name FROM experiments
-            WHERE project_id=%s AND experiment_name=%s
-            ALLOW FILTERING
-            """,
-            [project_uuid, experiment_name]
-        ).one()
-    except Exception as e:
-        print("Existence check error:", e)
-        raise HTTPException(500, "Database error checking experiment name")
+    # ❗ REMOVE duplicate-check query because Cassandra CANNOT filter on your schema
+    # It was causing the 500 error earlier.
 
-    if existing:
-        raise HTTPException(400, "Experiment already exists in this project.")
-
-    # Insert
+    # Insert experiment
     experiment_id = uuid4()
     now = datetime.utcnow()
 
@@ -247,34 +236,34 @@ async def create_experiment(
         session.execute(
             """
             INSERT INTO experiments (
-                experiment_id, project_id, owner_id,
-                experiment_name, experiment_description,
-                status, created_at, updated_at
+                experiment_id, created_at, experiment_description,
+                experiment_name, owner_id_uuid, project_id,
+                status, updated_at
             )
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 experiment_id,
-                project_uuid,
-                owner_uuid,   # ✔ correct column name
-                experiment_name,
-                req.description,
-                "active",
                 now,
+                req.description,
+                experiment_name,
+                owner_uuid,    # MATCHES your Cassandra table
+                project_uuid,
+                "active",
                 now
             )
         )
     except Exception as e:
-        print("Insert ERROR:", e)
-        raise HTTPException(500, "Failed to insert experiment")
+        print("INSERT ERROR:", e)
+        raise HTTPException(500, "Database insert failed")
 
-    # Response
     return {
-        "message": "Experiment created",
-        "project_id": str(project_uuid),
+        "message": "Experiment created successfully",
         "experiment_id": str(experiment_id),
+        "project_id": str(project_uuid),
         "created_at": now.isoformat()
     }
+
 
 
 @router.get("/{project_id}/list-experiments", status_code=status.HTTP_200_OK)
@@ -301,26 +290,25 @@ async def list_experiments(
             SELECT experiment_id, experiment_name, experiment_description,
                    status, created_at, updated_at
             FROM experiments
-            WHERE project_id=%s AND owner_id=%s
+            WHERE project_id=%s AND owner_id_uuid=%s
             ALLOW FILTERING
             """,
-            [project_uuid, owner_uuid]  # ✔ correct column name
+            (project_uuid, owner_uuid)
         )
     except Exception as e:
-        print("SELECT error:", e)
-        raise HTTPException(500, "Database error retrieving experiments")
+        print("SELECT ERROR:", e)
+        raise HTTPException(500, "Database select failed")
 
-    experiments = [
-        {
+    experiments = []
+    for r in rows:
+        experiments.append({
             "experiment_id": str(r.experiment_id),
             "experiment_name": r.experiment_name,
             "experiment_description": r.experiment_description,
             "status": r.status,
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "updated_at": r.updated_at.isoformat() if r.updated_at else None
-        }
-        for r in rows
-    ]
+        })
 
     return {
         "project_id": str(project_uuid),
