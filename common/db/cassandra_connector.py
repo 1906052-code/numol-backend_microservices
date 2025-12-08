@@ -87,12 +87,13 @@ SCHEMA_DEFINITIONS = {
     CREATE TABLE IF NOT EXISTS experiments (
         experiment_id uuid PRIMARY KEY,
         project_id uuid,
-        owner_id text,
+        owner_id uuid,
         experiment_name text,
         experiment_description text,
         status text,
         created_at timestamp,
         updated_at timestamp
+        
     );
 
     """,
