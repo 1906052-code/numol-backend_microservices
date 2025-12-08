@@ -55,7 +55,8 @@ async def login_user(req: StandardLoginRequest):
     return {
         "message": f"User {user_row.name} logged in successfully via password.",
         "email": user_row.email,
-        "token": user_row.user_id 
+        "name": user_row.name,
+        "user_id": str(user_row.user_id)
     }
 
 # 2. OTP LOGIN (Passwordless Flow)

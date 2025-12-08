@@ -22,14 +22,7 @@ async def create_project(
     owner_id: str = Query(..., description="The 12-digit alphanumeric ID of the project owner."), 
 ):
     project_name = req.name
-    
-    # 1. Check if project name already exists for this owner
-    # FIX: Appended 'ALLOW FILTERING' to bypass Cassandra's safety check.
-    # BEST PRACTICE NOTE: To avoid 'ALLOW FILTERING', your 'projects' table 
-    # should have a PRIMARY KEY that includes both 'owner_id' (as partition key) 
 
-    # and 'project_name' (as a clustering column), e.g., 
-    # PRIMARY KEY ((owner_id), project_name).
     try:
         existing = session.execute(
             "SELECT project_name FROM projects WHERE project_name=%s AND owner_id=%s ALLOW FILTERING", 
@@ -87,8 +80,11 @@ async def create_project(
 
     # 4. Corrected return statement
     return {
-        "message": f"Project ==> {project_name} registered successfully",
+        "message": f"Project successfully registered ==> {project_name}",
         "project_id": str(project_id),
         "project_description": req.description, 
         "created_at": now.isoformat() 
     }
+
+
+
