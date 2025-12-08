@@ -10,3 +10,4 @@ resources:
   - kafka/
   - minio/
   - locust/
+  - hpa-user-service.yaml

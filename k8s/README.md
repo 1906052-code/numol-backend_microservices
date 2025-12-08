@@ -154,3 +154,9 @@ Sync with specific Resources:
             --prune=false \
             --timeout 300
 ```
+
+### Get HPA status
+```
+kubectl get hpa 
+```
+
