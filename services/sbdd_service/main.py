@@ -7,6 +7,17 @@ from routes.trainSBD import router as trainsbd_router
 
 app = FastAPI(title="SBDD Service")
 
+origins = ["*"]   # Or restrict to frontend IP/domain later
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],  # <-- enables OPTIONS
+    allow_headers=["*"],
+)
+
+
 # Include the new router with a prefix
 app.include_router(uploadsbd_router, prefix="/sbdd", tags=["SBDD"])
 app.include_router(trainsbd_router, prefix='/train', tags=["train"])
