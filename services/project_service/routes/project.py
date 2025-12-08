@@ -89,3 +89,45 @@ async def create_project(
 
 
 
+@router.get("/list-projects", status_code=status.HTTP_200_OK)
+async def list_projects(
+    owner_id: str = Query(..., description="The ID of the project owner")
+):
+    try:
+        # 1. Select ALL columns from your table
+        query = """
+            SELECT project_id, owner_id, project_name, project_description, 
+                   status, created_at, updated_at 
+            FROM projects 
+            WHERE owner_id=%s
+        """
+        
+        rows = session.execute(query, [owner_id])
+        
+        project_list = []
+        
+        # 2. Loop through and serialize all fields
+        for row in rows:
+            project_list.append({
+                "project_id": str(row.project_id),            # Convert UUID to string
+                "owner_id": row.owner_id,
+                "project_name": row.project_name,
+                "project_description": row.project_description,
+                "status": row.status,
+                # Convert Datetimes to ISO String
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "updated_at": row.updated_at.isoformat() if row.updated_at else None
+            })
+
+        # 3. Return object matching frontend: res.data.projects
+        return {
+            "count": len(project_list),
+            "projects": project_list
+        }
+
+    except Exception as e:
+        print(f"ERROR fetching projects: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
+            detail="Database error while fetching project list."
+        )
