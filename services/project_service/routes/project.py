@@ -81,6 +81,7 @@ async def create_project(
     # 4. Corrected return statement
     return {
         "message": f"Project successfully registered ==> {project_name}",
+        "Owner_ID" : owner_id,
         "project_id": str(project_id),
         "project_description": req.description, 
         "created_at": now.isoformat() 
