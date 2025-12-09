@@ -28,7 +28,7 @@ INFERENCE_URL = "http://10.10.110.21:2253/generate_molecules/"
 # BATCHED INSERT GLOBALS — SAFE & FAST
 _insert_buffer = []
 _buffer_lock = asyncio.Lock()
-MAX_BATCH_SIZE = 150  # 150 inserts per batch = perfect balance
+MAX_BATCH_SIZE = 7  # 150 inserts per batch = perfect balance
 
 
 def run_async(coro):
@@ -80,7 +80,7 @@ async def call_inference_server(
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
-        "num_molecules": "1000",  # NOW SUPPORTS 1 million
+        "num_molecules": "100",  # NOW SUPPORTS 1 million
         "box_center_x": str(pocket_data["x"]),
         "box_center_y": str(pocket_data["y"]),
         "box_center_z": str(pocket_data["z"]),

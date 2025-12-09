@@ -4,8 +4,6 @@ from routes.uploadSBD import router as uploadsbd_router
 from routes.trainSBD import router as trainsbd_router
 from fastapi.middleware.cors import CORSMiddleware
 
-
-
 app = FastAPI(title="SBDD Service")
 
 origins = ["*"]   # Or restrict to frontend IP/domain later

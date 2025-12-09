@@ -39,7 +39,7 @@ async def create_experiment(
 
     experiment_name = req.name
 
-    # ❗ REMOVE duplicate-check query because Cassandra CANNOT filter on your schema
+    # REMOVE duplicate-check query because Cassandra CANNOT filter on your schema
     # It was causing the 500 error earlier.
 
     # Insert experiment
