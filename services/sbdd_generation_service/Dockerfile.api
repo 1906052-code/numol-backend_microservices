@@ -6,6 +6,10 @@ RUN pip install --upgrade pip
 
 RUN pip install --no-cache-dir -r services/sbdd_generation_service/requirements.txt
 
-ENV PYTHONPATH=/app:/app/services
+# Set PYTHONPATH to include the root directory
+ENV PYTHONPATH=/app
+
+# Alternative: Add debug to check paths
+RUN echo "Checking Python path..." && python -c "import sys; print('Python path:', sys.path)"
 
 CMD ["uvicorn", "services.sbdd_generation_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
