@@ -21,8 +21,6 @@ app.add_middleware(
 
 
 
-
-
 @app.get("/sbdd_generation_service/health")
 def health():
     return {"status": "ok", "message": "sbdd_generation_service_api running"}
