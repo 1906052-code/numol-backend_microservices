@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: sbdd-generation-api
-        image: docker.merai.app/numol/sbdd_generation_service_api:90569f18
+        image: docker.merai.app/numol/sbdd_generation_service_api:f32fa480
         command: ["uvicorn", "services.sbdd_generation_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
         env:
         - name: KAFKA_BROKER
@@ -52,8 +52,10 @@ metadata:
   name: sbdd-generation-api
   namespace: numol
 spec:
-  ports:
-  - port: 8009
-    targetPort: 8000
+  type: NodePort        # <- This exposes the service on a NodePort
   selector:
     app: sbdd-generation-api
+  ports:
+    - port: 8009        # Service port inside the cluster
+      targetPort: 8000  # Port your pod/container is listening on
+      nodePort: 32084  
