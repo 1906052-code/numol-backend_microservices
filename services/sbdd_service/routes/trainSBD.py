@@ -256,14 +256,18 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                         all_checkpoints_accumulated.extend(new_checkpoints)
 
                         # Data to send to the client
+                        # Data to send to the client
                         update_msg = {
                             "job_id": job_id,
-                            "experiment_id" : experiment_id,
-                            "sbdd_id" : sbdd_id,
+                            "experiment_id": experiment_id,
+                            "sbdd_id": sbdd_id,
                             "cycle": cycle,
                             "new_checkpoints_count": current - last_count,
                             "total_checkpoints": current,
-                            "new_checkpoints": new_checkpoints
+                            "new_checkpoints": new_checkpoints,
+                            "status": "completed" if final_checkpoint_found else "training",   # ← THIS IS NEW!
+                            "final_checkpoint_reached": final_checkpoint_found,              # ← Bonus: explicit flag
+                            "final_epoch": epochs if final_checkpoint_found else None
                         }
                         
                         # Process and check for final checkpoint
