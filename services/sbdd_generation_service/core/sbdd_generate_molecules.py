@@ -623,6 +623,7 @@ async def call_inference_server(
     print(f"KAFKA → [DEBUG] checkpoint = {checkpoint_path}")
     print(f"KAFKA → [DEBUG] pocket_data = {pocket_data}")
 
+
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
