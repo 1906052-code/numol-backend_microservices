@@ -23,7 +23,7 @@ from cassandra.concurrent import execute_concurrent_with_args
 from services.sbdd_generation_service.core.minio_raw import minio_download
 
 session = get_cassandra_session()
-INFERENCE_URL = "http://10.10.110.21:2253/generate_molecules/"
+INFERENCE_URL = "http://10.10.110.21:2255/generate_molecules/"
 
 # BATCHED INSERT GLOBALS — SAFE & FAST
 _insert_buffer = []
