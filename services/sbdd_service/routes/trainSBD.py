@@ -506,6 +506,19 @@
 #                 detail=f"sbdd_id ID '{sbdd_id}' does not exist."
 #             )
             
+#     Form
+# )
+# from fastapi.responses import StreamingResponse
+
+# from common.db.cassandra_connector import get_cassandra_session
+# from common.kafka.producer import send_kafka_message
+
+# router = APIRouter()
+# session = get_cassandra_session()
+
+
+# ==========================================================
+# ✅ ADDED: FINAL EVENT IDEMPOTENCY HELPERS (Cassandra
 #         print(f"[{datetime.now()}] ✅ sbdd_id{sbdd_id} validated.")
 
 #     except Exception as e:
@@ -864,6 +877,7 @@ async def checkpoint_event_generator(
                             "checkpoints": all_relative_paths,
                             "path": all_paths
                         }
+                        
 
                         # (Optional) You can keep this insert as-is; dedup gate protects Kafka.
                         try:
