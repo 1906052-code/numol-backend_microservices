@@ -30,7 +30,7 @@ _insert_buffer = []
 _buffer_lock = asyncio.Lock()
 MAX_BATCH_SIZE = 7  # 150 inserts per batch = perfect balance
 
-
+\
 def run_async(coro):
     try:
         loop = asyncio.get_running_loop()
