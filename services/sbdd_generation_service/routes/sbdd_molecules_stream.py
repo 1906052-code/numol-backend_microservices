@@ -1,14 +1,10 @@
 """
 sbdd_molecule_stream_router.py
 
-Live streaming of generated molecules via Server-Sent Events (SSE).
-Supports real-time updates as molecules are generated and inserted into Cassandra.
-
-Features:
-- Live polling for new molecules
-- Progress heartbeats when idle
-- Proper reconnection support (resumes from last seen molecule)
-- Optional: /status endpoint for frontend waiting/countdown logic
+Complete router for live molecule generation streaming and status checking.
+Used by frontend for:
+- Real-time molecule updates via SSE
+- "Waiting → Countdown → BOOM!" experience via /status polling
 """
 
 from fastapi import APIRouter, Request, HTTPException
@@ -18,33 +14,38 @@ import json
 from uuid import UUID
 from common.db.cassandra_connector import get_cassandra_session
 
-router = APIRouter(prefix="/sbdd/molecules", tags=["SBDD Molecule Streaming"])
+# Router with consistent prefix
+router = APIRouter(
+    prefix="/sbdd/molecules",
+    tags=["SBDD Molecule Streaming"]
+)
+
 session = get_cassandra_session()
 
 
+# ============================================================
+# LIVE MOLECULE STREAM GENERATOR
+# ============================================================
 async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
-    """
-    Generator that yields Server-Sent Events for new molecules.
-    Polls Cassandra every ~1.8 seconds for new rows with molecule_number > last seen.
-    """
+    """Yields SSE events for new molecules as they appear in Cassandra."""
     try:
         exp_uuid = UUID(experiment_id)
         sbdd_uuid = UUID(sbdd_id)
         job_uuid = UUID(job_id)
-    except ValueError as e:
+    except ValueError:
         yield "data: " + json.dumps({"error": "Invalid UUID format"}) + "\n\n"
         return
 
-    # Initial connection message
+    # Connection established
     yield "data: " + json.dumps({
         "system": "Connected to live molecule stream...",
         "status": "waiting"
     }) + "\n\n"
 
-    last_molecule_num = -1  # Tracks the highest molecule_number sent to this client
+    last_molecule_num = -1
 
     while True:
-        # Query for new molecules strictly greater than last seen
+        # Fetch only new molecules (higher number than last sent)
         query_stream = """
             SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,
                    status, docked_pdb_path, prediction_response_compound AS compound,
@@ -64,7 +65,6 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
         for row in rows:
             has_new = True
 
-            # Send "start" event only on the very first molecule ever seen by this client
             if last_molecule_num == -1:
                 yield "data: " + json.dumps({
                     "system": "Molecule generation started (live stream active)",
@@ -73,7 +73,7 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
 
             last_molecule_num = row.molecule_number
 
-            # Safely parse category_analysis_json
+            # Parse category analysis safely
             try:
                 categories = json.loads(row.category_analysis_json) if row.category_analysis_json else []
             except (json.JSONDecodeError, TypeError):
@@ -105,16 +105,16 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
 
             yield "data: " + json.dumps(payload) + "\n\n"
 
-        # Send heartbeat if no new molecules but generation has started
+        # Heartbeat when waiting for next molecules
         if not has_new and last_molecule_num >= 0:
-            query_progress = """
+            prog_query = """
                 SELECT progress_percentage, total_molecules, filtered_count, estimated_time_remaining
                 FROM sbdd_molecule_generation_data
                 WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
                 LIMIT 1
                 ALLOW FILTERING
             """
-            prog = session.execute(query_progress, (exp_uuid, sbdd_uuid, job_uuid)).one()
+            prog = session.execute(prog_query, (exp_uuid, sbdd_uuid, job_uuid)).one()
 
             if prog:
                 heartbeat = {
@@ -127,13 +127,12 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
                 }
                 yield "data: " + json.dumps(heartbeat) + "\n\n"
 
-        # Sleep to avoid hammering Cassandra
         await asyncio.sleep(1.8)
 
 
-# ========================================
-# SSE Endpoint: Live Stream
-# ========================================
+# ============================================================
+# ENDPOINT: Live Stream (SSE)
+# ============================================================
 @router.get("/{experiment_id}/{sbdd_id}/{job_id}/stream")
 async def stream_molecules_endpoint(
     experiment_id: str,
@@ -141,10 +140,6 @@ async def stream_molecules_endpoint(
     job_id: str,
     request: Request
 ):
-    """
-    Server-Sent Events endpoint for live molecule generation.
-    Clients connect here to receive real-time updates.
-    """
     async def event_generator():
         try:
             async for event in live_molecule_stream(experiment_id, sbdd_id, job_id):
@@ -153,8 +148,8 @@ async def stream_molecules_endpoint(
                     break
                 yield event
         except Exception as e:
-            print(f"[SSE] Error in stream for job {job_id}: {e}")
-            yield "data: " + json.dumps({"error": "Stream error occurred"}) + "\n\n"
+            print(f"[SSE] Stream error for job {job_id}: {e}")
+            yield "data: " + json.dumps({"error": "Stream interrupted"}) + "\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -162,20 +157,25 @@ async def stream_molecules_endpoint(
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",  # Disable proxy buffering (important for Nginx)
+            "X-Accel-Buffering": "no",
         }
     )
 
 
-# ========================================
-# Status Endpoint: For frontend countdown
-# ========================================
+# ============================================================
+# ENDPOINT: Status Check (for frontend countdown)
+# ============================================================
 @router.get("/{experiment_id}/{sbdd_id}/{job_id}/status")
-async def get_generation_status(experiment_id: str, sbdd_id: str, job_id: str):
+async def get_generation_status(
+    experiment_id: str,
+    sbdd_id: str,
+    job_id: str
+):
     """
-    Lightweight endpoint used by frontend to check if molecule generation has begun.
-    Returns whether any molecule data exists for this job.
-    Used for showing "in progress" → countdown → BOOM! flow.
+    Returns whether molecule generation has started (i.e., any row exists in DB).
+    Used by frontend to show:
+    - "Generation in progress..." → waiting screen
+    - Then trigger "3...2...1... BOOM!" when true
     """
     try:
         exp_uuid = UUID(experiment_id)
@@ -192,11 +192,14 @@ async def get_generation_status(experiment_id: str, sbdd_id: str, job_id: str):
     """
     row = session.execute(query, (exp_uuid, sbdd_uuid, job_uuid)).one()
 
-    has_data = (row.count > 0) if row else False
+    has_data = row.count > 0 if row else False
 
     return {
         "generation_started": has_data,
         "status": "running" if has_data else "pending",
-        "message": "Molecule generation in progress. The AI is designing compounds..." if not has_data
-                  else "Live streaming active!"
+        "message": (
+            "The AI is currently generating novel molecules in the binding pocket. Please wait..."
+            if not has_data
+            else "Molecules detected! Live stream starting now..."
+        )
     }
