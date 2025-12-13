@@ -30,7 +30,7 @@ _insert_buffer = []
 _buffer_lock = asyncio.Lock()
 MAX_BATCH_SIZE = 7  # 150 inserts per batch = perfect balance
 
-\
+
 def run_async(coro):
     try:
         loop = asyncio.get_running_loop()
@@ -61,6 +61,7 @@ INSERT_QUERY = """
     )
 """
 
+
 async def call_inference_server(
     pdb_bytes: bytes,
     checkpoint_path: str,
@@ -80,7 +81,7 @@ async def call_inference_server(
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
-        "num_molecules": "100",  # NOW SUPPORTS 1 million
+        "num_molecules": "20",  # NOW SUPPORTS 1 million
         "box_center_x": str(pocket_data["x"]),
         "box_center_y": str(pocket_data["y"]),
         "box_center_z": str(pocket_data["z"]),
@@ -89,109 +90,123 @@ async def call_inference_server(
         "box_size_z": str(pocket_data["depth"]),
     }
 
-    # async with httpx.AsyncClient(timeout=httpx.Timeout(connect=60.0, read=3600.0, write=300.0, pool=60.0)) as client:
-    async with httpx.AsyncClient(timeout=httpx.Timeout(connect=300.0,read=7200.0, write=300.0,pool=300.0)) as client:
-        try:
-            async with client.stream("POST", INFERENCE_URL, data=data, files=files) as resp:
-                if resp.status_code != 200:
-                    error = await resp.aread()
-                    print(f"KAFKA → [ERROR] Inference server error {resp.status_code}: {error.decode()}")
-                    return
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(connect=300.0, read=7200.0, write=300.0, pool=300.0)) as client:
+            try:
+                async with client.stream("POST", INFERENCE_URL, data=data, files=files) as resp:
+                    if resp.status_code != 200:
+                        error = await resp.aread()
+                        print(f"KAFKA → [ERROR] Inference server error {resp.status_code}: {error.decode()}")
+                        return
 
-                print(f"KAFKA → [STREAMING STARTED] Session ID: {generation_session_id}")
+                    print(f"KAFKA → [STREAMING STARTED] Session ID: {generation_session_id}")
 
-                async for line in resp.aiter_lines():
-                    line = line.strip()
-                    if not line:
-                        continue
-                    print(f"KAFKA → Unique-Session ID: {generation_session_id}")
-                    print(f"KAFKA → [STREAM] {line}")
-
-                    try:
-                        js = json.loads(line)
-                        raw_json = json.dumps(js)
-
-                        if js.get("status") == "complete":
-                            print(f"KAFKA → [SUCCESS] Generation completed in {js.get('total_time', '??')}s")
+                    async for line in resp.aiter_lines():
+                        line = line.strip()
+                        if not line:
                             continue
+                        print(f"KAFKA → Unique-Session ID: {generation_session_id}")
+                        print(f"KAFKA → [STREAM] {line}")
 
-                        if "molecule_number" not in js:
-                            continue
+                        try:
+                            js = json.loads(line)
+                            raw_json = json.dumps(js)
 
-                        molecule_id = uuid4()
-                        pred_resp = js.get("prediction_response", {})
-                        compound = pred_resp.get("compound") or js.get("smiles", "")
+                            if js.get("status") == "complete":
+                                print(f"KAFKA → [SUCCESS] Generation completed in {js.get('total_time', '??')}s")
+                                continue
 
-                        category_analysis_json = json.dumps(pred_resp.get("category_analysis", []))
-                        category_analysis_frozen = []
-                        for item in pred_resp.get("category_analysis", []):
-                            if isinstance(item, dict):
-                                int_map = {}
-                                for k, v in item.items():
-                                    if k in ("Green", "Yellow", "Red", "Total"):
-                                        try:
-                                            int_map[k] = int(v)
-                                        except (ValueError, TypeError):
-                                            int_map[k] = 0
-                                if int_map:
-                                    category_analysis_frozen.append(int_map)
-                        if not category_analysis_frozen:
-                            category_analysis_frozen.append({"Green": 0, "Yellow": 0, "Red": 0, "Total": 0})
+                            if "molecule_number" not in js:
+                                continue
 
-                        mw = js.get("descriptors", {}).get("MolecularWeight")
+                            molecule_id = uuid4()
+                            pred_resp = js.get("prediction_response", {})
+                            compound = pred_resp.get("compound") or js.get("smiles", "")
 
-                        # BATCHED INSERT — SAFE FOR 10K+ MOLECULES
-                        async with _buffer_lock:
-                            _insert_buffer.append((
-                                generation_session_id, molecule_id,
-                                UUID(job_id), UUID(experiment_id), UUID(sbdd_id),
-                                js.get("molecule_number"), js.get("smiles", ""), js.get("status", "processing"),
-                                str(js.get("docking_score")) if js.get("docking_score") is not None else None,
-                                str(js.get("interaction_score")) if js.get("interaction_score") is not None else None,
-                                str(mw) if mw is not None else None,
-                                js.get("docked_pdb_path", ""), compound,
-                                js.get("total_molecules"), js.get("filtered_count", 0),
-                                js.get("progress_percentage", ""), js.get("estimated_time_remaining", ""),
-                                category_analysis_frozen, category_analysis_json, raw_json, datetime.now()
-                            ))
+                            category_analysis_json = json.dumps(pred_resp.get("category_analysis", []))
+                            category_analysis_frozen = []
+                            for item in pred_resp.get("category_analysis", []):
+                                if isinstance(item, dict):
+                                    int_map = {}
+                                    for k, v in item.items():
+                                        if k in ("Green", "Yellow", "Red", "Total"):
+                                            try:
+                                                int_map[k] = int(v)
+                                            except (ValueError, TypeError):
+                                                int_map[k] = 0
+                                    if int_map:
+                                        category_analysis_frozen.append(int_map)
+                            if not category_analysis_frozen:
+                                category_analysis_frozen.append({"Green": 0, "Yellow": 0, "Red": 0, "Total": 0})
 
-                            if len(_insert_buffer) >= MAX_BATCH_SIZE:
-                                try:
-                                    execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
-                                    print(f"KAFKA → flushed for session ID ==============>>>>>>>>>>: {generation_session_id} IN BATCHES")
-                                    print(f"KAFKA → [DATABASE] FLUSHED IN BATCHES {len(_insert_buffer)} molecules to Cassandra")
-                                    _insert_buffer.clear()
-                                except Exception as batch_err:
-                                    print(f"KAFKA → [ERROR] Batch insert failed: {batch_err}")
+                            mw = js.get("descriptors", {}).get("MolecularWeight")
 
-                        print(
-                            f"KAFKA → MOLECULE {js.get('molecule_number')} | "
-                            f"Docking: {js.get('docking_score')} | Interaction: {js.get('interaction_score')} | "
-                            f"MW: {mw} | Status: {js.get('status')} | "
-                            f"Simplified Categories: {len(category_analysis_frozen)} | "
-                            f"Full JSON: {len(category_analysis_json)} chars"
-                        )
+                            # BATCHED INSERT — SAFE FOR 10K+ MOLECULES
+                            async with _buffer_lock:
+                                _insert_buffer.append((
+                                    generation_session_id, molecule_id,
+                                    UUID(job_id), UUID(experiment_id), UUID(sbdd_id),
+                                    js.get("molecule_number"), js.get("smiles", ""), js.get("status", "processing"),
+                                    str(js.get("docking_score")) if js.get("docking_score") is not None else None,
+                                    str(js.get("interaction_score")) if js.get("interaction_score") is not None else None,
+                                    str(mw) if mw is not None else None,
+                                    js.get("docked_pdb_path", ""), compound,
+                                    js.get("total_molecules"), js.get("filtered_count", 0),
+                                    js.get("progress_percentage", ""), js.get("estimated_time_remaining", ""),
+                                    category_analysis_frozen, category_analysis_json, raw_json, datetime.now()
+                                ))
 
-                    except json.JSONDecodeError:
-                        print(f"KAFKA → [WARN] Invalid JSON: {line}")
-                    except Exception as e:
-                        print(f"KAFKA → [ERROR] Save failed: {e}")
-                        import traceback
-                        traceback.print_exc()
+                                if len(_insert_buffer) >= MAX_BATCH_SIZE:
+                                    try:
+                                        execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
+                                        print(f"KAFKA → flushed for session ID ==============>>>>>>>>>>: {generation_session_id} IN BATCHES")
+                                        print(f"KAFKA → [DATABASE] FLUSHED IN BATCHES {len(_insert_buffer)} molecules to Cassandra")
+                                        _insert_buffer.clear()
+                                    except Exception as batch_err:
+                                        print(f"KAFKA → [ERROR] Batch insert failed: {batch_err}")
 
-            # FINAL FLUSH — SAVE ANY REMAINING RECORDS
+                            print(
+                                f"KAFKA → MOLECULE {js.get('molecule_number')} | "
+                                f"Docking: {js.get('docking_score')} | Interaction: {js.get('interaction_score')} | "
+                                f"MW: {mw} | Status: {js.get('status')} | "
+                                f"Simplified Categories: {len(category_analysis_frozen)} | "
+                                f"Full JSON: {len(category_analysis_json)} chars"
+                            )
+
+                        except json.JSONDecodeError:
+                            print(f"KAFKA → [WARN] Invalid JSON: {line}")
+                        except Exception as e:
+                            print(f"KAFKA → [ERROR] Save failed: {e}")
+                            import traceback
+                            traceback.print_exc()
+
+                # ← FINAL FLUSH AFTER STREAM ENDS SUCCESSFULLY (moved outside stream block)
+                async with _buffer_lock:
+                    if _insert_buffer:
+                        try:
+                            execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
+                            print(f"KAFKA → [DB] FINAL FLUSH AFTER STREAM: {len(_insert_buffer)} remaining molecules saved")
+                            _insert_buffer.clear()
+                        except Exception as final_err:
+                            print(f"KAFKA → [ERROR] Final flush failed: {final_err}")
+
+            except Exception as e:
+                print(f"KAFKA → [FATAL] Streaming failed: {e}")
+                import traceback
+                traceback.print_exc()
+
+    finally:
+        # ← SAFETY NET: ABSOLUTELY GUARANTEED FLUSH ON ANY EXIT (even crash/fatal)
+        async with _buffer_lock:
             if _insert_buffer:
                 try:
                     execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
-                    print(f"KAFKA → [DB] FINAL FLUSH when number of molecules is less than 100 =======>>>>>>>>>>: {len(_insert_buffer)} remaining molecules saved")
+                    print(f"KAFKA → [DB] SAFETY FINAL FLUSH (finally block): {len(_insert_buffer)} molecules recovered and saved")
                     _insert_buffer.clear()
-                except Exception as final_err:
-                    print(f"KAFKA → [ERROR] Final flush failed: {final_err}")
-
-        except Exception as e:
-            print(f"KAFKA → [FATAL] Streaming failed: {e}")
-            import traceback
-            traceback.print_exc()
+                except Exception as safety_err:
+                    print(f"KAFKA → [CRITICAL] Safety flush failed: {safety_err}")
+                    import traceback
+                    traceback.print_exc()
 
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
@@ -245,7 +260,7 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     print(f"KAFKA → Run this query to see results:")
     print(f"   SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,")
     print(f"          docked_pdb_path, category_analysis, category_analysis_json")
-    print(f"   FROM sbdd_molecule_generation_data WHERE generation_session_id = {generation_session_id};"+ "\n")
+    print(f"   FROM sbdd_molecule_generation_data WHERE generation_session_id = {generation_session_id};" + "\n")
     print("||" * 80 + "\n")
 
     run_async(call_inference_server(
