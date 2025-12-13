@@ -45,87 +45,93 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
     last_molecule_num = -1
 
     while True:
-        # Fetch only new molecules (higher number than last sent)
-        query_stream = """
-            SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,
-                   status, docked_pdb_path, prediction_response_compound AS compound,
-                   category_analysis_json, progress_percentage, total_molecules, filtered_count,
-                   estimated_time_remaining, generation_timestamp
-            FROM sbdd_molecule_generation_data
-            WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s AND molecule_number > %s
-            ORDER BY molecule_number ASC
-            LIMIT 50
-            ALLOW FILTERING
-        """
-
-        rows = session.execute(query_stream, (exp_uuid, sbdd_uuid, job_uuid, last_molecule_num))
-
-        has_new = False
-
-        for row in rows:
-            has_new = True
-
-            if last_molecule_num == -1:
-                yield "data: " + json.dumps({
-                    "system": "Molecule generation started (live stream active)",
-                    "type": "start"
-                }) + "\n\n"
-
-            last_molecule_num = row.molecule_number
-
-            # Parse category analysis safely
-            try:
-                categories = json.loads(row.category_analysis_json) if row.category_analysis_json else []
-            except (json.JSONDecodeError, TypeError):
-                categories = []
-
-            overall = next((c for c in categories if c.get("Category") == "Overall"), {})
-
-            payload = {
-                "type": "molecule",
-                "molecule": row.molecule_number,
-                "smiles": row.smiles or "",
-                "docking_score": float(row.docking_score) if row.docking_score is not None else None,
-                "interaction_score": float(row.interaction_score) if row.interaction_score is not None else None,
-                "mw": float(row.molecular_weight) if row.molecular_weight is not None else None,
-                "status": row.status or "processing",
-                "pdb": row.docked_pdb_path or "",
-                "compound": row.compound or "",
-                "category": {
-                    "Green": overall.get("Green", 0),
-                    "Yellow": overall.get("Yellow", 0),
-                    "Red": overall.get("Red", 0),
-                },
-                "progress": row.progress_percentage or "0%",
-                "total": row.total_molecules or 0,
-                "filtered": row.filtered_count or 0,
-                "eta": row.estimated_time_remaining or "calculating...",
-                "timestamp": row.generation_timestamp.isoformat() if row.generation_timestamp else None
-            }
-
-            yield "data: " + json.dumps(payload) + "\n\n"
-
-        # Heartbeat when waiting for next molecules
-        if not has_new and last_molecule_num >= 0:
-            prog_query = """
-                SELECT progress_percentage, total_molecules, filtered_count, estimated_time_remaining
-                FROM sbdd_molecule_generation_data
-                WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
-                LIMIT 1
+        try:
+            # FIXED: Removed ORDER BY (not allowed with > inequality + ALLOW FILTERING)
+            # Rows are naturally returned in molecule_number ASC order (clustering key)
+            query_stream = """
+                SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,
+                       status, docked_pdb_path, prediction_response_compound AS compound,
+                       category_analysis_json, progress_percentage, total_molecules, filtered_count,
+                       estimated_time_remaining, generation_timestamp
+                FROM numol_users.sbdd_molecule_generation_data
+                WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s AND molecule_number > %s
+                LIMIT 50
                 ALLOW FILTERING
             """
-            prog = session.execute(prog_query, (exp_uuid, sbdd_uuid, job_uuid)).one()
 
-            if prog:
-                heartbeat = {
-                    "type": "heartbeat",
-                    "status": "waiting",
-                    "progress": prog.progress_percentage or "0%",
-                    "generated": last_molecule_num + 1,
-                    "total": prog.total_molecules or "?",
-                    "eta": prog.estimated_time_remaining or "calculating..."
+            rows = session.execute(query_stream, (exp_uuid, sbdd_uuid, job_uuid, last_molecule_num))
+
+            has_new = False
+
+            for row in rows:
+                has_new = True
+
+                if last_molecule_num == -1:
+                    yield "data: " + json.dumps({
+                        "system": "Molecule generation started (live stream active)",
+                        "type": "start"
+                    }) + "\n\n"
+
+                last_molecule_num = row.molecule_number
+
+                # Parse category analysis safely
+                try:
+                    categories = json.loads(row.category_analysis_json) if row.category_analysis_json else []
+                except (json.JSONDecodeError, TypeError):
+                    categories = []
+
+                overall = next((c for c in categories if c.get("Category") == "Overall"), {})
+
+                payload = {
+                    "type": "molecule",
+                    "molecule": row.molecule_number,
+                    "smiles": row.smiles or "",
+                    "docking_score": float(row.docking_score) if row.docking_score is not None else None,
+                    "interaction_score": float(row.interaction_score) if row.interaction_score is not None else None,
+                    "mw": float(row.molecular_weight) if row.molecular_weight is not None else None,
+                    "status": row.status or "processing",
+                    "pdb": row.docked_pdb_path or "",
+                    "compound": row.compound or "",
+                    "category": {
+                        "Green": overall.get("Green", 0),
+                        "Yellow": overall.get("Yellow", 0),
+                        "Red": overall.get("Red", 0),
+                    },
+                    "progress": row.progress_percentage or "0%",
+                    "total": row.total_molecules or 0,
+                    "filtered": row.filtered_count or 0,
+                    "eta": row.estimated_time_remaining or "calculating...",
+                    "timestamp": row.generation_timestamp.isoformat() if row.generation_timestamp else None
                 }
-                yield "data: " + json.dumps(heartbeat) + "\n\n"
+
+                yield "data: " + json.dumps(payload) + "\n\n"
+
+            # Heartbeat when no new molecules
+            if not has_new and last_molecule_num >= 0:
+                prog_query = """
+                    SELECT progress_percentage, total_molecules, filtered_count, estimated_time_remaining
+                    FROM numol_users.sbdd_molecule_generation_data
+                    WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
+                    LIMIT 1
+                    ALLOW FILTERING
+                """
+                prog = session.execute(prog_query, (exp_uuid, sbdd_uuid, job_uuid)).one()
+
+                if prog:
+                    heartbeat = {
+                        "type": "heartbeat",
+                        "status": "waiting",
+                        "progress": prog.progress_percentage or "0%",
+                        "generated": last_molecule_num + 1,
+                        "total": prog.total_molecules or "?",
+                        "eta": prog.estimated_time_remaining or "calculating..."
+                    }
+                    yield "data: " + json.dumps(heartbeat) + "\n\n"
+
+        except Exception as e:
+            print(f"[ERROR] Query execution error: {e}")
+            # Send error to client but keep stream alive
+            yield "data: " + json.dumps({"error": "Temporary database error, retrying..."}) + "\n\n"
 
         await asyncio.sleep(1.8)
 
@@ -148,7 +154,7 @@ async def stream_molecules_endpoint(
                     break
                 yield event
         except Exception as e:
-            print(f"[SSE] Stream error for job {job_id}: {e}")
+            print(f"[SSE] Fatal stream error for job {job_id}: {e}")
             yield "data: " + json.dumps({"error": "Stream interrupted"}) + "\n\n"
 
     return StreamingResponse(
@@ -171,12 +177,6 @@ async def get_generation_status(
     sbdd_id: str,
     job_id: str
 ):
-    """
-    Returns whether molecule generation has started (i.e., any row exists in DB).
-    Used by frontend to show:
-    - "Generation in progress..." → waiting screen
-    - Then trigger "3...2...1... BOOM!" when true
-    """
     try:
         exp_uuid = UUID(experiment_id)
         sbdd_uuid = UUID(sbdd_id)
@@ -184,15 +184,18 @@ async def get_generation_status(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid UUID format")
 
-    query = """
-        SELECT COUNT(*) AS count
-        FROM sbdd_molecule_generation_data
-        WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
-        LIMIT 1
-    """
-    row = session.execute(query, (exp_uuid, sbdd_uuid, job_uuid)).one()
-
-    has_data = row.count > 0 if row else False
+    try:
+        query = """
+            SELECT COUNT(*) AS count
+            FROM numol_users.sbdd_molecule_generation_data
+            WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
+            LIMIT 1
+        """
+        row = session.execute(query, (exp_uuid, sbdd_uuid, job_uuid)).one()
+        has_data = row.count > 0 if row else False
+    except Exception as e:
+        print(f"[ERROR] Status query failed: {e}")
+        raise HTTPException(status_code=500, detail="Database error")
 
     return {
         "generation_started": has_data,
