@@ -5,6 +5,8 @@ Complete router for live molecule generation streaming and status checking.
 Used by frontend for:
 - Real-time molecule updates via SSE
 - "Waiting → Countdown → BOOM!" experience via /status polling
+
+All queries use experiment_id + sbdd_id + job_id for optimal performance.
 """
 
 from fastapi import APIRouter, Request, HTTPException
@@ -46,15 +48,17 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
 
     while True:
         try:
-            # FIXED: Removed ORDER BY (not allowed with > inequality + ALLOW FILTERING)
-            # Rows are naturally returned in molecule_number ASC order (clustering key)
+            # Query new molecules only (efficient, no ORDER BY needed)
             query_stream = """
                 SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,
                        status, docked_pdb_path, prediction_response_compound AS compound,
                        category_analysis_json, progress_percentage, total_molecules, filtered_count,
                        estimated_time_remaining, generation_timestamp
                 FROM numol_users.sbdd_molecule_generation_data
-                WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s AND molecule_number > %s
+                WHERE experiment_id = %s 
+                  AND sbdd_id = %s 
+                  AND job_id = %s 
+                  AND molecule_number > %s
                 LIMIT 50
                 ALLOW FILTERING
             """
@@ -66,6 +70,7 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
             for row in rows:
                 has_new = True
 
+                # Send start event on first molecule
                 if last_molecule_num == -1:
                     yield "data: " + json.dumps({
                         "system": "Molecule generation started (live stream active)",
@@ -74,7 +79,7 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
 
                 last_molecule_num = row.molecule_number
 
-                # Parse category analysis safely
+                # Parse category analysis
                 try:
                     categories = json.loads(row.category_analysis_json) if row.category_analysis_json else []
                 except (json.JSONDecodeError, TypeError):
@@ -106,12 +111,14 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
 
                 yield "data: " + json.dumps(payload) + "\n\n"
 
-            # Heartbeat when no new molecules
+            # Send heartbeat if waiting for more
             if not has_new and last_molecule_num >= 0:
                 prog_query = """
                     SELECT progress_percentage, total_molecules, filtered_count, estimated_time_remaining
                     FROM numol_users.sbdd_molecule_generation_data
-                    WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
+                    WHERE experiment_id = %s 
+                      AND sbdd_id = %s 
+                      AND job_id = %s
                     LIMIT 1
                     ALLOW FILTERING
                 """
@@ -129,8 +136,7 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
                     yield "data: " + json.dumps(heartbeat) + "\n\n"
 
         except Exception as e:
-            print(f"[ERROR] Query execution error: {e}")
-            # Send error to client but keep stream alive
+            print(f"[ERROR] Stream query failed: {e}")
             yield "data: " + json.dumps({"error": "Temporary database error, retrying..."}) + "\n\n"
 
         await asyncio.sleep(1.8)
@@ -188,14 +194,16 @@ async def get_generation_status(
         query = """
             SELECT COUNT(*) AS count
             FROM numol_users.sbdd_molecule_generation_data
-            WHERE experiment_id = %s AND sbdd_id = %s AND job_id = %s
+            WHERE experiment_id = %s 
+              AND sbdd_id = %s 
+              AND job_id = %s
             LIMIT 1
         """
         row = session.execute(query, (exp_uuid, sbdd_uuid, job_uuid)).one()
         has_data = row.count > 0 if row else False
     except Exception as e:
         print(f"[ERROR] Status query failed: {e}")
-        raise HTTPException(status_code=500, detail="Database error")
+        raise HTTPException(status_code=500, detail="Database query error")
 
     return {
         "generation_started": has_data,
