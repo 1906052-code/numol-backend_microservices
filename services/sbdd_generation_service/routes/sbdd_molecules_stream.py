@@ -1,167 +1,129 @@
-"""
-sbdd_molecule_stream_router.py
-
-Complete router for live molecule generation streaming and status checking.
-Used by frontend for:
-- Real-time molecule updates via SSE
-- "Waiting → Countdown → BOOM!" experience via /status polling
-
-All queries use experiment_id + sbdd_id + job_id for optimal performance.
-"""
-
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 import asyncio
 import json
+import time
 from uuid import UUID
 from common.db.cassandra_connector import get_cassandra_session
 
-# Router with consistent prefix
-router = APIRouter(
-    prefix="/sbdd/molecules",
-    tags=["SBDD Molecule Streaming"]
-)
-
+router = APIRouter(prefix="/sbdd/molecules")
 session = get_cassandra_session()
 
 
-# ============================================================
-# LIVE MOLECULE STREAM GENERATOR
-# ============================================================
 async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
-    """Yields SSE events for new molecules as they appear in Cassandra."""
+    print("=" * 100)
+    print("[SSE] 🔌 New stream request received")
+    print(f"[SSE] experiment_id = {experiment_id}")
+    print(f"[SSE] sbdd_id       = {sbdd_id}")
+    print(f"[SSE] job_id        = {job_id}")
+    print("=" * 100)
+
     try:
         exp_uuid = UUID(experiment_id)
         sbdd_uuid = UUID(sbdd_id)
         job_uuid = UUID(job_id)
     except ValueError:
-        yield "data: " + json.dumps({"error": "Invalid UUID format"}) + "\n\n"
+        yield f"data: {json.dumps({'type':'error','message':'Invalid UUID format'})}\n\n"
         return
 
-    # Connection established
-    yield "data: " + json.dumps({
-        "system": "Connected to live molecule stream...",
-        "status": "waiting"
-    }) + "\n\n"
+    # Initial connect event
+    yield f"data: {json.dumps({'type':'connected','message':'SSE connected'})}\n\n"
+    print("[SSE] ✅ Client connected, starting DB polling")
 
-    last_molecule_num = -1
+    # Track what we've already sent
+    seen = set()  # (generation_session_id, molecule_number)
+
+    # >>> TIMEOUT FIX
+    last_data_time = time.time()
+    NO_DATA_TIMEOUT = 150  # 2.5 minutes in seconds
 
     while True:
         try:
-            # Query new molecules only (efficient, no ORDER BY needed)
-            query_stream = """
-                SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,
-                       status, docked_pdb_path, prediction_response_compound AS compound,
-                       category_analysis_json, progress_percentage, total_molecules, filtered_count,
-                       estimated_time_remaining, generation_timestamp
+            print("[SSE] 🔍 Querying Cassandra...")
+
+            query = """
+                SELECT generation_session_id,
+                       molecule_number,
+                       smiles,
+                       docking_score,
+                       interaction_score,
+                       molecular_weight,
+                       status,
+                       docked_pdb_path,
+                       generation_timestamp
                 FROM numol_users.sbdd_molecule_generation_data
-                WHERE experiment_id = %s 
-                  AND sbdd_id = %s 
-                  AND job_id = %s 
-                  AND molecule_number > %s
-                LIMIT 50
+                WHERE experiment_id = %s
+                  AND sbdd_id = %s
+                  AND job_id = %s
                 ALLOW FILTERING
             """
 
-            rows = session.execute(query_stream, (exp_uuid, sbdd_uuid, job_uuid, last_molecule_num))
-
-            has_new = False
+            rows = session.execute(query, (exp_uuid, sbdd_uuid, job_uuid))
+            found_new = False
 
             for row in rows:
-                has_new = True
+                key = (row.generation_session_id, row.molecule_number)
 
-                # Send start event on first molecule
-                if last_molecule_num == -1:
-                    yield "data: " + json.dumps({
-                        "system": "Molecule generation started (live stream active)",
-                        "type": "start"
-                    }) + "\n\n"
+                if key in seen:
+                    continue
 
-                last_molecule_num = row.molecule_number
+                seen.add(key)
+                found_new = True
+                last_data_time = time.time()  # >>> RESET TIMEOUT
 
-                # Parse category analysis
-                try:
-                    categories = json.loads(row.category_analysis_json) if row.category_analysis_json else []
-                except (json.JSONDecodeError, TypeError):
-                    categories = []
-
-                overall = next((c for c in categories if c.get("Category") == "Overall"), {})
+                print(f"[SSE] 🧬 Streaming molecule {row.molecule_number} "
+                      f"(session={row.generation_session_id})")
 
                 payload = {
                     "type": "molecule",
-                    "molecule": row.molecule_number,
-                    "smiles": row.smiles or "",
-                    "docking_score": float(row.docking_score) if row.docking_score is not None else None,
-                    "interaction_score": float(row.interaction_score) if row.interaction_score is not None else None,
-                    "mw": float(row.molecular_weight) if row.molecular_weight is not None else None,
-                    "status": row.status or "processing",
-                    "pdb": row.docked_pdb_path or "",
-                    "compound": row.compound or "",
-                    "category": {
-                        "Green": overall.get("Green", 0),
-                        "Yellow": overall.get("Yellow", 0),
-                        "Red": overall.get("Red", 0),
-                    },
-                    "progress": row.progress_percentage or "0%",
-                    "total": row.total_molecules or 0,
-                    "filtered": row.filtered_count or 0,
-                    "eta": row.estimated_time_remaining or "calculating...",
-                    "timestamp": row.generation_timestamp.isoformat() if row.generation_timestamp else None
+                    "generation_session_id": str(row.generation_session_id),
+                    "molecule_number": row.molecule_number,
+                    "smiles": row.smiles,
+                    "docking_score": row.docking_score,
+                    "interaction_score": row.interaction_score,
+                    "mw": row.molecular_weight,
+                    "status": row.status,
+                    "pdb": row.docked_pdb_path,
+                    "timestamp": (
+                        row.generation_timestamp.isoformat()
+                        if row.generation_timestamp else None
+                    )
                 }
 
-                yield "data: " + json.dumps(payload) + "\n\n"
+                yield f"data: {json.dumps(payload)}\n\n"
 
-            # Send heartbeat if waiting for more
-            if not has_new and last_molecule_num >= 0:
-                prog_query = """
-                    SELECT progress_percentage, total_molecules, filtered_count, estimated_time_remaining
-                    FROM numol_users.sbdd_molecule_generation_data
-                    WHERE experiment_id = %s 
-                      AND sbdd_id = %s 
-                      AND job_id = %s
-                    LIMIT 1
-                    ALLOW FILTERING
-                """
-                prog = session.execute(prog_query, (exp_uuid, sbdd_uuid, job_uuid)).one()
+            # >>> TIMEOUT CHECK
+            if not found_new:
+                idle_seconds = time.time() - last_data_time
+                print(f"[SSE] ⏳ No new data for {int(idle_seconds)}s")
 
-                if prog:
-                    heartbeat = {
-                        "type": "heartbeat",
-                        "status": "waiting",
-                        "progress": prog.progress_percentage or "0%",
-                        "generated": last_molecule_num + 1,
-                        "total": prog.total_molecules or "?",
-                        "eta": prog.estimated_time_remaining or "calculating..."
-                    }
-                    yield "data: " + json.dumps(heartbeat) + "\n\n"
+                yield f"data: {json.dumps({'type':'heartbeat','message':'waiting'})}\n\n"
+
+                if idle_seconds >= NO_DATA_TIMEOUT:
+                    print("[SSE] ⛔ No data for 5 minutes — closing stream")
+                    yield f"data: {json.dumps({'type':'end','reason':'no_data_timeout'})}\n\n"
+                    break
 
         except Exception as e:
-            print(f"[ERROR] Stream query failed: {e}")
-            yield "data: " + json.dumps({"error": "Temporary database error, retrying..."}) + "\n\n"
+            print("[SSE][ERROR]", e)
+            yield f"data: {json.dumps({'type':'error','message':str(e)})}\n\n"
 
-        await asyncio.sleep(1.8)
+        await asyncio.sleep(5)
 
 
-# ============================================================
-# ENDPOINT: Live Stream (SSE)
-# ============================================================
-@router.get("/{experiment_id}/{sbdd_id}/{job_id}/stream")
-async def stream_molecules_endpoint(
+@router.get("/live/{experiment_id}/{sbdd_id}/{job_id}")
+async def stream_molecules(
     experiment_id: str,
     sbdd_id: str,
     job_id: str,
     request: Request
 ):
     async def event_generator():
-        try:
-            async for event in live_molecule_stream(experiment_id, sbdd_id, job_id):
-                if await request.is_disconnected():
-                    print(f"[SSE] Client disconnected: job={job_id}")
-                    break
-                yield event
-        except Exception as e:
-            print(f"[SSE] Fatal stream error for job {job_id}: {e}")
-            yield "data: " + json.dumps({"error": "Stream interrupted"}) + "\n\n"
+        async for event in live_molecule_stream(experiment_id, sbdd_id, job_id):
+            if await request.is_disconnected():
+                print("[SSE] ❌ Client disconnected")
+                break
+            yield event
 
     return StreamingResponse(
         event_generator(),
@@ -172,45 +134,3 @@ async def stream_molecules_endpoint(
             "X-Accel-Buffering": "no",
         }
     )
-
-
-# ============================================================
-# ENDPOINT: Status Check (for frontend countdown)
-# ============================================================
-@router.get("/{experiment_id}/{sbdd_id}/{job_id}/status")
-async def get_generation_status(
-    experiment_id: str,
-    sbdd_id: str,
-    job_id: str
-):
-    try:
-        exp_uuid = UUID(experiment_id)
-        sbdd_uuid = UUID(sbdd_id)
-        job_uuid = UUID(job_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid UUID format")
-
-    try:
-        query = """
-            SELECT COUNT(*) AS count
-            FROM numol_users.sbdd_molecule_generation_data
-            WHERE experiment_id = %s 
-              AND sbdd_id = %s 
-              AND job_id = %s
-            LIMIT 1
-        """
-        row = session.execute(query, (exp_uuid, sbdd_uuid, job_uuid)).one()
-        has_data = row.count > 0 if row else False
-    except Exception as e:
-        print(f"[ERROR] Status query failed: {e}")
-        raise HTTPException(status_code=500, detail="Database query error")
-
-    return {
-        "generation_started": has_data,
-        "status": "running" if has_data else "pending",
-        "message": (
-            "The AI is currently generating novel molecules in the binding pocket. Please wait..."
-            if not has_data
-            else "Molecules detected! Live stream starting now..."
-        )
-    }
