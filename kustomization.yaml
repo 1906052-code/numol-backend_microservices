@@ -9,6 +9,6 @@ resources:
   #- k8s/zookeeper/
   #- k8s/kafka/
   #- k8s/minio/
-  #- k8s/locust/
+  - k8s/locust/
   - k8s/hpa-user-service.yaml
   - frontend/k8s/sbdd-frontend.yaml
