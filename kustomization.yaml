@@ -1,0 +1,14 @@
+resources:
+#  - namespace-1.yaml
+#  - cassandra-4.yaml
+  - k8s/project-service-7.yaml
+  - k8s/user-service-6.yaml
+  - k8s/sbdd-service-8.yaml
+  - k8s/sbdd-generation-api-9.yaml
+  - k8s/sbdd-generation-worker-10.yaml
+  - k8s/zookeeper/
+  - k8s/kafka/
+  - k8s/minio/
+  - k8s/locust/
+  - k8s/hpa-user-service.yaml
+  - frontend/k8s/sbdd-frontend.yaml
