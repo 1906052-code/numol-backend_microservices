@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: project-service
-        image: docker.merai.app/numol/project_service:7d997232
+        image: docker.merai.app/numol/project_service:16d4dc6d
         env:
         - name: KAFKA_BROKER
           value: "kafka:9092"
