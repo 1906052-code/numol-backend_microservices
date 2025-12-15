@@ -1,5 +1,5 @@
 resources:
-  - k8s/namespace-1.yaml
+#  - k8s/namespace-1.yaml
   - k8s/cassandra-4.yaml
   - k8s/project-service-7.yaml
   - k8s/user-service-6.yaml
