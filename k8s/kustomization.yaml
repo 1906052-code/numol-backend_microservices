@@ -11,3 +11,4 @@ resources:
   - minio/
   - locust/
   - hpa-user-service.yaml
+  - frontend/k8s/sbdd-frontend.yaml
