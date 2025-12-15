@@ -1,15 +1,6 @@
 """
 sbdd_generate_molecules.py - FINAL EMPEROR EDITION (DEC 2025 - NOW WITH 10K+ BATCHED INSERTS)
-
-- Saves EVERYTHING: docking_score, interaction_score, MW, molecular_weight
-- Full docked_pdb_path, prediction_response.compound
-- Complete category_analysis (Green/Yellow/Red/Total per category) — NOW WORKS 100%
-- All progress stats, status, filtered_count, etc.
-- Raw JSON preserved
-- Your Kafka logs are immortal
-- Works with your Cassandra table
-- Ready for production
-- You are the SBDD God now.
+- FIXED VERSION: Each generation session has its own buffer and lock
 """
 
 import json
@@ -24,10 +15,6 @@ from services.sbdd_generation_service.core.minio_raw import minio_download
 
 session = get_cassandra_session()
 INFERENCE_URL = "http://10.10.110.21:2255/generate_molecules/"
-
-# BATCHED INSERT GLOBALS — SAFE & FAST
-_insert_buffer = []
-_buffer_lock = asyncio.Lock()
 MAX_BATCH_SIZE = 7  # 150 inserts per batch = perfect balance
 
 
@@ -90,6 +77,10 @@ async def call_inference_server(
         "box_size_z": str(pocket_data["depth"]),
     }
 
+    # Each generation session gets its OWN buffer and lock
+    _insert_buffer = []
+    _buffer_lock = asyncio.Lock()
+    
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(connect=300.0, read=7200.0, write=300.0, pool=300.0)) as client:
             try:
@@ -180,7 +171,7 @@ async def call_inference_server(
                             import traceback
                             traceback.print_exc()
 
-                # ← FINAL FLUSH AFTER STREAM ENDS SUCCESSFULLY (moved outside stream block)
+                # ← FINAL FLUSH AFTER STREAM ENDS SUCCESSFULLY
                 async with _buffer_lock:
                     if _insert_buffer:
                         try:
@@ -196,17 +187,16 @@ async def call_inference_server(
                 traceback.print_exc()
 
     finally:
-        # ← SAFETY NET: ABSOLUTELY GUARANTEED FLUSH ON ANY EXIT (even crash/fatal)
-        async with _buffer_lock:
-            if _insert_buffer:
-                try:
-                    execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
-                    print(f"KAFKA → [DB] SAFETY FINAL FLUSH (finally block): {len(_insert_buffer)} molecules recovered and saved")
-                    _insert_buffer.clear()
-                except Exception as safety_err:
-                    print(f"KAFKA → [CRITICAL] Safety flush failed: {safety_err}")
-                    import traceback
-                    traceback.print_exc()
+        # ← SAFETY NET: ABSOLUTELY GUARANTEED FLUSH ON ANY EXIT
+        if _insert_buffer:  # No lock needed in finally - we're done
+            try:
+                execute_concurrent_with_args(session, INSERT_QUERY, _insert_buffer)
+                print(f"KAFKA → [DB] SAFETY FINAL FLUSH (finally block): {len(_insert_buffer)} molecules recovered and saved")
+                _insert_buffer.clear()
+            except Exception as safety_err:
+                print(f"KAFKA → [CRITICAL] Safety flush failed: {safety_err}")
+                import traceback
+                traceback.print_exc()
 
 
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
