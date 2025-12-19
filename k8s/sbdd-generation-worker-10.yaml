@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: sbdd-generation-worker
-        image: docker.merai.app/numol/sbdd_generation_service_worker:62b4ea4a
+        image: docker.merai.app/numol/sbdd_generation_service_worker:7a0df694
         command: ["/usr/local/bin/python3", "-u", "services/sbdd_generation_service/worker.py"]
         env:
         - name: KAFKA_BROKER
