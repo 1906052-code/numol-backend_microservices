@@ -289,7 +289,7 @@ from services.sbdd_generation_service.core.minio_raw import minio_download
 
 session = get_cassandra_session()
 INFERENCE_URL = "http://10.10.110.21:2255/generate_molecules/"
-MAX_BATCH_SIZE = 40 # 30 inserts per batch = perfect balance
+MAX_BATCH_SIZE = 5 # 30 inserts per batch = perfect balance
 
 
 def run_async(coro):
