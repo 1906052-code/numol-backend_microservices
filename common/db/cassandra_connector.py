@@ -15,7 +15,6 @@ CASSANDRA_KEYSPACE = os.getenv("CASSANDRA_KEYSPACE", "numol_users")
 MAX_RETRIES = 60      # 5 minutes
 RETRY_DELAY = 5       # retry interval
 
-
 # =====================================================================
 #                     TABLE SCHEMA DEFINITIONS
 # =====================================================================
