@@ -5,7 +5,7 @@ metadata:
   namespace: numol
 spec:
   replicas: 1
-  revisionHistoryLimit: 5   ## this is used for keep replicaset for history
+  revisionHistoryLimit: 2   ## this is used for keep replicaset for history
   selector:
     matchLabels:
       app: project-service
