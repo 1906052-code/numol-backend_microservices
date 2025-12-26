@@ -47,7 +47,7 @@ data:
     import time
 
     class SBDDTrainingUser(HttpUser):
-        host = "http://sbdd_service:8000"
+        host = "http://sbdd_service:8003"
         wait_time = between(30, 120)
 
         def on_start(self):
