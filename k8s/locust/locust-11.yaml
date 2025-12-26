@@ -24,9 +24,9 @@ spec:
           - /mnt/locust/locustfile_train.py
           - --web-host
           - 0.0.0.0
-        env:
-        - name: LOCUST_HOST
-          value: "http://user-service:8000"
+        # env:
+        # - name: LOCUST_HOST
+        #   value: "http://user-service:8000"
         ports:
         - containerPort: 8089
         volumeMounts:
