@@ -211,11 +211,10 @@ services:
   locust-master:
     image: locustio/locust
     ports:
-      - "8089:8089"
+      - "8089:8089"  # Web UI
     volumes:
       - ./locust:/home/locust
-      - ./common:/app/common
-    command: -f /home/locust/locustfile_train.py --master
+    command: -f /home/locust/locustfile_train.py --master --web-host=0.0.0.0
     environment:
       LOCUST_HOST: http://sbdd_service:8000
     networks:
@@ -225,15 +224,15 @@ services:
     image: locustio/locust
     volumes:
       - ./locust:/home/locust
-      - ./common:/app/common
     command: -f /home/locust/locustfile_train.py --worker --master-host=locust-master
     environment:
       LOCUST_HOST: http://sbdd_service:8000
-    deploy:
-      replicas: 4  # Scale workers as needed
+    depends_on:
+      - locust-master
     networks:
       - numol_net
-
+    deploy:
+      replicas: 3  # Or as many as your machine can handle
 
 # ============================
 # 🚀 Volumes
