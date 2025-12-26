@@ -20,6 +20,8 @@ spec:
           - locust
           - -f
           - /mnt/locust/locustfile_user.py
+          - -f
+          - /mnt/locust/locustfile_train.py
           - --web-host
           - 0.0.0.0
         env:
