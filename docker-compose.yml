@@ -208,20 +208,32 @@ services:
   # ============================
   # 🚀 Locust Load Testing
   # ============================
-  locust:
+  locust-master:
     image: locustio/locust
     ports:
       - "8089:8089"
     volumes:
       - ./locust:/home/locust
       - ./common:/app/common
-    command: -f /home/locust/locustfile_user.py
+    command: -f /home/locust/locustfile_train.py --master
     environment:
-      LOCUST_HOST: http://user_service:8000
-    depends_on:
-      - user_service
+      LOCUST_HOST: http://sbdd_service:8000
     networks:
       - numol_net
+
+  locust-worker:
+    image: locustio/locust
+    volumes:
+      - ./locust:/home/locust
+      - ./common:/app/common
+    command: -f /home/locust/locustfile_train.py --worker --master-host=locust-master
+    environment:
+      LOCUST_HOST: http://sbdd_service:8000
+    deploy:
+      replicas: 4  # Scale workers as needed
+    networks:
+      - numol_net
+
 
 # ============================
 # 🚀 Volumes
