@@ -5,7 +5,7 @@ metadata:
   namespace: numol
 spec:
   replicas: 1
-  revisionHistoryLimit: 5   ## this is used for keep replicaset for history
+  revisionHistoryLimit: 2   ## this is used for keep replicaset for history
   selector:
     matchLabels:
       app: project-service
@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: project-service
-        image: docker.merai.app/numol/project_service:18f8a546
+        image: docker.merai.app/numol/project_service:87462b1d
         env:
         - name: KAFKA_BROKER
           value: "kafka:9092"

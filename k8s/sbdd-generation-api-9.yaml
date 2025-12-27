@@ -5,7 +5,7 @@ metadata:
   namespace: numol
 spec:
   replicas: 1
-  revisionHistoryLimit: 5   ## this is used for keep replicaset for history
+  revisionHistoryLimit: 2   ## this is used for keep replicaset for history
   selector:
     matchLabels:
       app: sbdd-generation-api
@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: sbdd-generation-api
-        image: docker.merai.app/numol/sbdd_generation_service_api:18f8a546
+        image: docker.merai.app/numol/sbdd_generation_service_api:87462b1d
         command: ["uvicorn", "services.sbdd_generation_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
         env:
         - name: KAFKA_BROKER
