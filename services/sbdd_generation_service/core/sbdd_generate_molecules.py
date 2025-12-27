@@ -270,7 +270,6 @@
 
 
 
-
 """
 sbdd_generate_molecules.py - FINAL EMPEROR EDITION (DEC 2025 - NOW WITH 10K+ BATCHED INSERTS + IDEMPOTENCY CHECK)
 - FIXED VERSION: Each generation session has its own buffer and lock
@@ -555,7 +554,7 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     print(f"KAFKA → GENERATION SESSION STARTED → ID: {generation_session_id}")
     print(f"KAFKA → Run this query to see results:")
     print(f"   SELECT molecule_number, smiles, docking_score, interaction_score, molecular_weight,")
-    print(f"          docked_pdb_path, category_analysis, category_analysis_json")
+    print(f"   docked_pdb_path, category_analysis, category_analysis_json")
     print(f"   FROM sbdd_molecule_generation_data WHERE generation_session_id = {generation_session_id};" + "\n")
     print("||" * 80 + "\n")
 

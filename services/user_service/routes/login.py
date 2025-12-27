@@ -38,7 +38,7 @@ class OTPVerify(BaseModel):
 async def login_user(req: StandardLoginRequest):
     """Handles the traditional login flow using email and password."""
     user_row = session.execute(
-        "SELECT email, name, password, user_id FROM users WHERE email=%s", [req.email]
+        "SELECT email, name, password, user_id, snowflake_id FROM users WHERE email=%s", [req.email]
     ).one()
 
     if not user_row:
@@ -56,7 +56,8 @@ async def login_user(req: StandardLoginRequest):
         "message": f"User {user_row.name} logged in successfully via password.",
         "email": user_row.email,
         "name": user_row.name,
-        "user_id": str(user_row.user_id)
+        "user_id": str(user_row.user_id),
+        "snowflake_id" :str(user_row.snowflake_id)
     }
 
 # 2. OTP LOGIN (Passwordless Flow)
