@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: user-service
-        image: docker.merai.app/numol/user_service:fe26fe02
+        image: docker.merai.app/numol/user_service:a8404b10
         env:
         - name: KAFKA_BROKER
           value: "kafka:9092"
