@@ -174,5 +174,5 @@ async def list_experiments(
         "owner_id": owner_id,
         "total_experiments": len(experiments),
         "experiments": experiments,
-        "snowflake_id":str(snowflake_id)
+     
     }
