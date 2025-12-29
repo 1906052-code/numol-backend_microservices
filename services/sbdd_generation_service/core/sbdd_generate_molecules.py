@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from datetime import datetime, timezone
 import httpx
 import threading
+import os
 
 
 from common.db.cassandra_connector import get_cassandra_session
