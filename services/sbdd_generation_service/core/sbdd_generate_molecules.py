@@ -7,8 +7,10 @@ sbdd_generate_molecules.py - FINAL EMPEROR EDITION (DEC 2025 - NOW WITH 10K+ BAT
 import json
 import asyncio
 from uuid import UUID, uuid4
-from datetime import datetime
+from datetime import datetime, timezone
 import httpx
+import threading
+
 
 from common.db.cassandra_connector import get_cassandra_session
 from cassandra.concurrent import execute_concurrent_with_args
@@ -17,6 +19,44 @@ from services.sbdd_generation_service.core.minio_raw import minio_download
 session = get_cassandra_session()
 INFERENCE_URL = "http://10.10.110.21:2255/generate_molecules/"
 MAX_BATCH_SIZE = 5 # 30 inserts per batch = perfect balance
+
+
+
+#─── Snowflake Generator ─────────────────────────────────────────────────────
+CUSTOM_EPOCH = 1609459200010  # 2021-01-01 00:00:00 UTC
+
+NODE_ID = int(os.getenv("SNOWFLAKE_NODE_ID", "0"))
+if not (0 <= NODE_ID < 1024):
+    raise ValueError("SNOWFLAKE_NODE_ID must be 0–1023")
+
+class SnowflakeGenerator:
+    def __init__(self, node_id: int, epoch: int = CUSTOM_EPOCH):
+        self.node_id = node_id
+        self.epoch = epoch
+        self.sequence = 0
+        self.last_timestamp = -1
+        self.lock = threading.Lock()
+
+    def _current_ms(self) -> int:
+        return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+    def next_id(self) -> int:
+        with self.lock:
+            timestamp = self._current_ms()
+            if timestamp < self.last_timestamp:
+                raise Exception("Clock moved backwards!")
+            if timestamp == self.last_timestamp:
+                self.sequence = (self.sequence + 1) & 4095
+                if self.sequence == 0:
+                    while timestamp <= self.last_timestamp:
+                        timestamp = self._current_ms()
+            else:
+                self.sequence = 0
+            self.last_timestamp = timestamp
+            return ((timestamp - self.epoch) << 22) | (self.node_id << 12) | self.sequence
+
+snowflake_gen = SnowflakeGenerator(NODE_ID)
+# ──────────────────────────────────────────────────────────────────────────
 
 
 def run_async(coro):
@@ -38,14 +78,14 @@ async def fetch_protein_pdb(minio_key: str) -> bytes:
 # FINAL INSERT — matches your Cassandra table perfectly (21 columns)
 INSERT_QUERY = """
     INSERT INTO sbdd_molecule_generation_data (
-        generation_session_id, molecule_id, job_id, experiment_id, sbdd_id,
+        molecule_genSnowflake_id, generation_session_id, molecule_id, job_id, experiment_id, sbdd_id,
         molecule_number, smiles, status,
         docking_score, interaction_score, molecular_weight,
         docked_pdb_path, prediction_response_compound,
         total_molecules, filtered_count, progress_percentage, estimated_time_remaining,
         category_analysis, category_analysis_json, raw_json, generation_timestamp
     ) VALUES (
-        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
     )
 """
 
@@ -57,12 +97,13 @@ async def call_inference_server(
     job_id: str,
     experiment_id: str,
     sbdd_id: str,
-    generation_session_id
+    generation_session_id,
+    molecule_genSnowflake_id
 ):
     print("\n" + "═" * 110)
     print("MOLECULE GENERATION IS PREPARING... PLEASE WAIT")
     print("INFERENCE SERVER WILL BE CALLED IN 3... 2... 1...")
-    print("═" * 110 + "\n")
+    print("═" * 70 + "\n")
 
     print("KAFKA → [GENERATION] Calling inference server...")
 
@@ -92,6 +133,7 @@ async def call_inference_server(
                         return
 
                     print(f"KAFKA → [STREAMING STARTED] Session ID: {generation_session_id}")
+                    print(f"KAFKA → [STREAMING STARTED] SnowFlake ID: {molecule_genSnowflake_id}")
 
                     async for line in resp.aiter_lines():
                         line = line.strip()
@@ -99,19 +141,22 @@ async def call_inference_server(
                             continue
                         print(f"KAFKA → Unique-Session ID: {generation_session_id}")
                         print(f"KAFKA → [STREAM] {line}")
+                        print(f"KAFKA → unique snow flake id {molecule_genSnowflake_id}")
 
                         try:
                             js = json.loads(line)
                             raw_json = json.dumps(js)
 
                             if js.get("status") == "complete":
-                                print(f"KAFKA → [SUCCESS] Generation completed in {js.get('total_time', '??')}s")
+                                print(f"KAFKA → <======== [SUCCESS] ====>>> Generation completed in {js.get('total_time', '??')}s")
                                 continue
 
                             if "molecule_number" not in js:
                                 continue
 
                             molecule_id = uuid4()
+                            # Inside the async for line loop, after parsing js:
+                            molecule_genSnowflake_id = snowflake_gen.next_id()  # ← Unique per molecule!
                             pred_resp = js.get("prediction_response", {})
                             compound = pred_resp.get("compound") or js.get("smiles", "")
 
@@ -136,7 +181,7 @@ async def call_inference_server(
                             # BATCHED INSERT — SAFE FOR 10K+ MOLECULES
                             async with _buffer_lock:
                                 _insert_buffer.append((
-                                    generation_session_id, molecule_id,
+                                    molecule_genSnowflake_id,generation_session_id, molecule_id,
                                     UUID(job_id), UUID(experiment_id), UUID(sbdd_id),
                                     js.get("molecule_number"), js.get("smiles", ""), js.get("status", "processing"),
                                     str(js.get("docking_score")) if js.get("docking_score") is not None else None,
@@ -159,6 +204,7 @@ async def call_inference_server(
 
                             print(
                                 f"KAFKA → MOLECULE {js.get('molecule_number')} | "
+                                f"Snowflake: {molecule_snowflake_id} | "
                                 f"Docking: {js.get('docking_score')} | Interaction: {js.get('interaction_score')} | "
                                 f"MW: {mw} | Status: {js.get('status')} | "
                                 f"Simplified Categories: {len(category_analysis_frozen)} | "
@@ -293,7 +339,7 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
         job_id=job_id,
         experiment_id=experiment_id,
         sbdd_id=sbdd_id,
-        generation_session_id=generation_session_id
+        generation_session_id=generation_session_id,
     ))
 
     print(f"\nKAFKA → [DONE] Generation completed! Session ID: {generation_session_id}")
