@@ -99,7 +99,7 @@ async def call_inference_server(
     experiment_id: str,
     sbdd_id: str,
     generation_session_id,
-    molecule_genSnowflake_id
+  
 ):
     print("\n" + "═" * 110)
     print("MOLECULE GENERATION IS PREPARING... PLEASE WAIT")
