@@ -116,7 +116,7 @@ async def create_experiment(
     return {
         "message": "Experiment created successfully",
         "experiment_id": str(experiment_id),
-        "snowflake_id" : str(snowflake_id)
+        "snowflake_id" : str(snowflake_id),
         "project_id": str(project_uuid),
         "created_at": now.isoformat(),
 
@@ -164,7 +164,7 @@ async def list_experiments(
             "experiment_name": r.experiment_name,
             "experiment_description": r.experiment_description,
             "status": r.status,
-            "snowflake_id":r.snowflake_id
+            "snowflake_id":r.snowflake_id,
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "updated_at": r.updated_at.isoformat() if r.updated_at else None
         })
