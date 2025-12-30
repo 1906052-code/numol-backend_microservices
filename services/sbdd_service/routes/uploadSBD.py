@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from io import BytesIO
 
 from common.db.cassandra_connector import get_cassandra_session
-from common.kafka.producer import send_kafka_message
+# from common.kafka.producer import send_kafka_message
 
 from sbdd_service.core.minio_client import minio_client_internal, MINIO_BUCKET
 

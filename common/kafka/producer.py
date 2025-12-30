@@ -2,25 +2,41 @@ import json
 import asyncio
 from kafka import KafkaProducer
 from datetime import datetime
+import threading
 
 # -----------------------------------------
 #   Create Producer (Singleton)
 # -----------------------------------------
 # Initialize the producer globally
-producer = KafkaProducer(
-    bootstrap_servers=["kafka:9092"],
-    value_serializer=lambda v: json.dumps(v).encode("utf-8"),
-    retries=5,
-    acks="all",  # checks that leader and replicas received it
-    request_timeout_ms=5000, # Don't wait forever
-    api_version_auto_timeout_ms=5000
-)
+# -----------------------------------------
+#   Lazy Singleton Producer
+# -----------------------------------------
+_producer = None
+_lock = threading.Lock()
+
+def get_producer():
+    global _producer
+    if _producer is None:
+        with _lock:
+            if _producer is None:  # Double-check
+                print(f"[{datetime.now()}] [KAFKA PRODUCER] Initializing producer (bootstrap: kafka:9092)")
+                _producer = KafkaProducer(
+                    bootstrap_servers=["kafka:9092"],
+                    value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+                    retries=5,
+                    acks="all",
+                    request_timeout_ms=5000,
+                    api_version_auto_timeout_ms=5000
+                )
+                print(f"[{datetime.now()}] [KAFKA PRODUCER] Producer ready!")
+    return _producer
 
 def _send_sync(topic: str, message: dict):
     """
     Internal synchronous function to handle the blocking send/flush.
     """
     try:
+        producer = get_producer()
         future = producer.send(topic, message)
         # flush() is blocking, so we run this whole function in a thread
         producer.flush() 
