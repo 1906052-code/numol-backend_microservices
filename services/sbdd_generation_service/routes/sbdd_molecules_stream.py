@@ -79,7 +79,7 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
                     "type": "molecule",
                     "generation_session_id": str(row.generation_session_id),
                     "molecule_number": row.molecule_number,
-                    "molecule_snowflake_id": row.molecule_genSnowflake_id,
+                    "molecule_snowflake_id": row.molecule_gensnowflake_id,
                     "smiles": row.smiles,
                     "docking_score": row.docking_score,
                     "interaction_score": row.interaction_score,
