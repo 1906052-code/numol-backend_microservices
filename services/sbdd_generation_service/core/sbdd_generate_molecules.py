@@ -19,12 +19,12 @@ from services.sbdd_generation_service.core.minio_raw import minio_download
 
 session = get_cassandra_session()
 INFERENCE_URL = "http://10.10.110.21:2255/generate_molecules/"
-MAX_BATCH_SIZE = 5 # 30 inserts per batch = perfect balance
+MAX_BATCH_SIZE = 15 # 30 inserts per batch = perfect balance
 
 
 
 #─── Snowflake Generator ─────────────────────────────────────────────────────
-CUSTOM_EPOCH = 1609459200010  # 2021-01-01 00:00:00 UTC
+CUSTOM_EPOCH = 1609459200660  # 2021-01-01 00:00:00 UTC
 
 NODE_ID = int(os.getenv("SNOWFLAKE_NODE_ID", "0"))
 if not (0 <= NODE_ID < 1024):
