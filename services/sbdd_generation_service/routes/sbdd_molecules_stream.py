@@ -110,7 +110,7 @@ async def live_molecule_stream(experiment_id: str, sbdd_id: str, job_id: str):
             print("[SSE][ERROR]", e)
             yield f"data: {json.dumps({'type':'error','message':str(e)})}\n\n"
 
-        await asyncio.sleep(5)
+        await asyncio.sleep(4)
 
 
 
