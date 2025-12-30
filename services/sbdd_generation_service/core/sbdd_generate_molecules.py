@@ -141,7 +141,6 @@ async def call_inference_server(
                             continue
                         print(f"KAFKA → Unique-Session ID: {generation_session_id}")
                         print(f"KAFKA → [STREAM] {line}")
-                        print(f"KAFKA → unique snow flake id {molecule_genSnowflake_id}")
 
                         try:
                             js = json.loads(line)
