@@ -134,7 +134,6 @@ async def call_inference_server(
                         return
 
                     print(f"KAFKA → [STREAMING STARTED] Session ID: {generation_session_id}")
-                    print(f"KAFKA → [STREAMING STARTED] SnowFlake ID: {molecule_genSnowflake_id}")
 
                     async for line in resp.aiter_lines():
                         line = line.strip()
