@@ -203,7 +203,7 @@ async def call_inference_server(
 
                             print(
                                 f"KAFKA → MOLECULE {js.get('molecule_number')} | "
-                                f"Snowflake: {molecule_snowflake_id} | "
+                                f"Snowflake: {molecule_genSnowflake_id} | "
                                 f"Docking: {js.get('docking_score')} | Interaction: {js.get('interaction_score')} | "
                                 f"MW: {mw} | Status: {js.get('status')} | "
                                 f"Simplified Categories: {len(category_analysis_frozen)} | "
