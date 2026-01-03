@@ -16,6 +16,25 @@ from services.sbdd_generation_service.core.sbdd_generate_molecules import sbdd_m
 # -------------------------------------------------------------
 def background_generate(data, consumer, message):
     try:
+
+        # Extract key fields for logging
+        job_id = data.get("job_id")
+        experiment_id = data.get("experiment_id")
+        final_state = data.get("final_state", {})
+
+        # THIS IS THE NEW PART: Extract and log molecule_numbers
+        molecule_numbers = final_state.get("molecule_numbers")
+        if molecule_numbers is not None:
+            print(f"[INFO] Starting SBDD molecule generation:")
+            print(f"       Job ID          : {job_id}")
+            print(f"       Experiment ID   : {experiment_id}")
+            print(f"       Molecules to generate: {molecule_numbers}")
+        else:
+            print(f"[WARNING] molecule_numbers not found in final_state for job {job_id}")
+            print("       Proceeding with default or fallback logic if implemented.")
+            molecule_numbers = None  # or set a default if needed
+
+            
         sbdd_molecule_gen(
             data.get("job_id"),
             data.get("experiment_id"),

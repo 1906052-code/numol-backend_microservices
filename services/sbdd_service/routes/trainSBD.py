@@ -33,6 +33,7 @@ async def train_model(
     sbdd_id: str = Form(...), 
     receptor_file: UploadFile = File(...), # Matches 'receptor_file' in cURL
     config: str = Form(...),             # Matches 'config' (the JSON string) in cURL
+    molecule_numbers: int = Form(..., alias="molecule_numbers"),  # <-- NEW: Add this line
 ):
 
     """
@@ -55,6 +56,16 @@ async def train_model(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid 'config' JSON format or missing/invalid 'epochs' or 'save-freq' field: {e}"
         )
+    
+    # NEW: Validate molecule_numbers
+    if not isinstance(molecule_numbers, int) or molecule_numbers <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="molecule_numbers must be a positive integer"
+        )
+    print(f"[{datetime.now()}] molecule_numbers received: {molecule_numbers}")
+
+
     """
     Validates the sbdd_id, and if found, forwards the receptor file and
     the raw JSON configuration string to the internal training API via httpx.
@@ -130,12 +141,12 @@ async def train_model(
         
         if job_id:
             cql_insert = """
-                INSERT INTO sbdd_training_data (job_id, sbdd_id, num_of_epochs, frequency, created_at) 
-                VALUES (%s, %s, %s, %s, toTimestamp(now()))
+                INSERT INTO sbdd_training_data (job_id, sbdd_id, num_of_epochs, frequency, molecule_numbers, created_at) 
+                VALUES (%s, %s, %s, %s, %s, toTimestamp(now()))
             """
             try:
                 # Execute the insertion
-                session.execute(cql_insert, (job_id, sbdd_id, epochs, frequency))
+                session.execute(cql_insert, (job_id, sbdd_id, epochs, frequency, molecule_numbers))
                 print(f"SUCCESS: Recorded job_id {job_id} for SBDD ID {sbdd_id} in sbdd_training_data.")
             except Exception as db_e:
                 # Log a non-critical error, but don't fail the API call
@@ -167,7 +178,6 @@ async def train_model(
         )
 
 
-
 # --- Internal Service Constants (Assuming these are defined elsewhere) ---
 INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 # Assuming 'session' (Cassandra connection) and 'router' (FastAPI router) 
@@ -192,11 +202,11 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                 pass
         return 0 # Return 0 or a low number for files that don't match the pattern
          
-    cql_to_get_epochs_saveFreq = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
+    cql_to_get_epochs_saveFreq_moleculeNumbers_forGeneration = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
     
     try:
         # Assuming 'session' is available globally or passed in context
-        result = session.execute(cql_to_get_epochs_saveFreq, (UUID(job_id),)) 
+        result = session.execute(cql_to_get_epochs_saveFreq_moleculeNumbers_forGeneration, (UUID(job_id),)) 
         row = result.one() 
     
         if not row:
@@ -208,8 +218,12 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
         # Extract the values
         epochs = row.num_of_epochs 
         frequency = row.frequency
+        molecule_numbers = row.molecule_numbers  # <-- NEW: Fetch it here
     
-        print(f"DEBUG: Retrieved Job Metadata for ===========>>>>>>>>>>{job_id}: Epochs =====>>>>{epochs}, Frequency  =====>>>>>{frequency}")
+        print(f"DEBUG: Retrieved Job Metadata for ===========>>>>>>>>>>{job_id}: "
+              f"Epochs =====>>>>{epochs}, "
+              f"Frequency =====>>>>>{frequency}, "
+              f"Molecule_Numbers =====>>>>>{molecule_numbers}")  # <-- ADD molecule_numbers
     
     except Exception as e:
         print(f"ERROR: Failed to retrieve job metadata for {job_id}. Exception: {e}")
@@ -308,9 +322,9 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                             all_relative_paths = [cp["relative_to_job"] for cp in all_checkpoints_accumulated]
                            # 3. Perform the single database insert/update with ALL data
                             all_path = [cp["path"] for cp in all_checkpoints_accumulated]
-
+                            
+                            print("printing the molecule numbers:----------- ", molecule_numbers);
                             final_data_to_store = {
-
                                 "job_id": job_id,
                                 "experiment_id" : experiment_id,
                                 "sbdd_id" : sbdd_id,
@@ -318,6 +332,7 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                                 "total_epochs": epochs,
                                 "total_checkpoints_found": len(all_checkpoints_accumulated),
                                 "checkpoints": all_relative_paths, # <--- Now a list of strings
+                                "molecule_numbers": molecule_numbers,   # <-- ADD THIS
                                 "path" : all_path
 
                                 }
