@@ -93,7 +93,8 @@ async def train_model(
 
     # 3. Forward Request to Internal Training Service
     TRAINING_SERVICE_URL = "http://10.10.110.21:2252/train" 
-    
+
+
     # The file is passed as a tuple: (filename, file_content, content_type)
     files = {
         "receptor_file": (

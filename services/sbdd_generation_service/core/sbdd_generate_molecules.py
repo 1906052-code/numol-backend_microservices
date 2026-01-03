@@ -57,6 +57,7 @@ class SnowflakeGenerator:
             return ((timestamp - self.epoch) << 22) | (self.node_id << 12) | self.sequence
 
 snowflake_gen = SnowflakeGenerator(NODE_ID)
+
 # ──────────────────────────────────────────────────────────────────────────
 
 
@@ -248,7 +249,6 @@ async def call_inference_server(
 def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     print(f"\n{'='*40} EVENT GOT BY THE CONSUMER SUCCESSFULLY \n{'='*40}")
     print(f"KAFKA → Job: {job_id} | Experiment: {experiment_id}")
-    # print(f"KAFKA → Full payload:\n{json.dumps(final_state, indent=2)}")
 
     paths = final_state.get("path", [])
     if not paths:
