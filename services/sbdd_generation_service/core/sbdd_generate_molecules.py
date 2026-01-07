@@ -100,10 +100,12 @@ async def call_inference_server(
     experiment_id: str,
     sbdd_id: str,
     generation_session_id,
+    molecule_numbers: int
   
 ):
     print("\n" + "═" * 110)
     print("MOLECULE GENERATION IS PREPARING... PLEASE WAIT")
+    print(f"numbers of molecules for the generation ========>>>>>>>>>>>>>>>> : {molecule_numbers}")
     print("INFERENCE SERVER WILL BE CALLED IN 3... 2... 1...")
     print("═" * 70 + "\n")
 
@@ -112,7 +114,8 @@ async def call_inference_server(
     files = {"protein_file": ("protein.pdb", pdb_bytes, "chemical/x-pdb")}
     data = {
         "checkpoint": checkpoint_path,
-        "num_molecules": "500",  # NOW SUPPORTS 1 million
+        # "num_molecules": "500",  # NOW SUPPORTS 1 million
+        "num_molecules": str(molecule_numbers),
         "box_center_x": str(pocket_data["x"]),
         "box_center_y": str(pocket_data["y"]),
         "box_center_z": str(pocket_data["z"]),
@@ -250,6 +253,13 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
     print(f"\n{'='*40} EVENT GOT BY THE CONSUMER SUCCESSFULLY \n{'='*40}")
     print(f"KAFKA → Job: {job_id} | Experiment: {experiment_id}")
 
+
+    molecule_numbers = final_state.get("molecule_numbers")
+    if not molecule_numbers:
+        print("KAFKA → [ERROR] No molecule number is found in the consumer found!")
+        return
+    print("molecule numbers --------->>>>> ", molecule_numbers)
+
     paths = final_state.get("path", [])
     if not paths:
         print("KAFKA → [ERROR] No checkpoint path found!")
@@ -339,6 +349,7 @@ def sbdd_molecule_gen(job_id: str, experiment_id: str, final_state: dict):
         experiment_id=experiment_id,
         sbdd_id=sbdd_id,
         generation_session_id=generation_session_id,
+        molecule_numbers=molecule_numbers
     ))
 
     print(f"\nKAFKA → [DONE] Generation completed! Session ID: {generation_session_id}")

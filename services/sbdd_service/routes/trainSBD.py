@@ -148,6 +148,7 @@ async def train_model(
                 # Execute the insertion
                 session.execute(cql_insert, (job_id, sbdd_id, epochs, frequency, molecule_numbers))
                 print(f"SUCCESS: Recorded job_id {job_id} for SBDD ID {sbdd_id} in sbdd_training_data.")
+                print(f"SUCCESS: Recorded molecule numbers {molecule_numbers} for job ID {job_id} in sbdd_training_data.")
             except Exception as db_e:
                 # Log a non-critical error, but don't fail the API call
                 print(f"NON-CRITICAL CASSANDRA ERROR: Failed to record job_id {job_id}. Exception: {db_e}")
@@ -178,6 +179,8 @@ async def train_model(
         )
 
 
+
+
 # --- Internal Service Constants (Assuming these are defined elsewhere) ---
 INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 # Assuming 'session' (Cassandra connection) and 'router' (FastAPI router) 
@@ -187,7 +190,7 @@ INTERNAL_TRAINING_SERVICE_HOST = "http://10.10.110.21:2252"
 #          POLLER / STREAM GENERATOR
 # ==========================================
 
-async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: str, interval: int = 720, max_cycles: int = 120):
+async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: str, interval: int = 180, max_cycles: int = 120):
     
     # Helper function to extract the numeric part of the checkpoint file name
     def extract_checkpoint_number(checkpoint_data):
@@ -202,11 +205,11 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                 pass
         return 0 # Return 0 or a low number for files that don't match the pattern
          
-    cql_to_get_epochs_saveFreq_moleculeNumbers_forGeneration = "SELECT num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
+    cql_to_get_epochs_saveFreq = "SELECT num_of_epochs, frequency, molecule_numbers FROM sbdd_training_data WHERE job_id = %s"
     
     try:
         # Assuming 'session' is available globally or passed in context
-        result = session.execute(cql_to_get_epochs_saveFreq_moleculeNumbers_forGeneration, (UUID(job_id),)) 
+        result = session.execute(cql_to_get_epochs_saveFreq, (UUID(job_id),)) 
         row = result.one() 
     
         if not row:
@@ -218,12 +221,9 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
         # Extract the values
         epochs = row.num_of_epochs 
         frequency = row.frequency
-        molecule_numbers = row.molecule_numbers  # <-- NEW: Fetch it here
+        molecule_numbers = row.molecule_numbers   
     
-        print(f"DEBUG: Retrieved Job Metadata for ===========>>>>>>>>>>{job_id}: "
-              f"Epochs =====>>>>{epochs}, "
-              f"Frequency =====>>>>>{frequency}, "
-              f"Molecule_Numbers =====>>>>>{molecule_numbers}")  # <-- ADD molecule_numbers
+        print(f"DEBUG: =========>>>>>>>>>>>> Job {job_id} metadata → Epochs: {epochs}, Freq: {frequency}, Molecules: {molecule_numbers}")
     
     except Exception as e:
         print(f"ERROR: Failed to retrieve job metadata for {job_id}. Exception: {e}")
@@ -282,7 +282,8 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                             "new_checkpoints": new_checkpoints,
                             "status": "completed" if final_checkpoint_found else "training",   # ← THIS IS NEW!
                             "final_checkpoint_reached": final_checkpoint_found,              # ← Bonus: explicit flag
-                            "final_epoch": epochs if final_checkpoint_found else None
+                            "final_epoch": epochs if final_checkpoint_found else None,
+                            "molecule_numbers": molecule_numbers
                         }
                         
                         # Process and check for final checkpoint
@@ -322,9 +323,9 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                             all_relative_paths = [cp["relative_to_job"] for cp in all_checkpoints_accumulated]
                            # 3. Perform the single database insert/update with ALL data
                             all_path = [cp["path"] for cp in all_checkpoints_accumulated]
-                            
-                            print("printing the molecule numbers:----------- ", molecule_numbers);
+
                             final_data_to_store = {
+
                                 "job_id": job_id,
                                 "experiment_id" : experiment_id,
                                 "sbdd_id" : sbdd_id,
@@ -332,7 +333,7 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
                                 "total_epochs": epochs,
                                 "total_checkpoints_found": len(all_checkpoints_accumulated),
                                 "checkpoints": all_relative_paths, # <--- Now a list of strings
-                                "molecule_numbers": molecule_numbers,   # <-- ADD THIS
+                                "molecule_numbers": molecule_numbers,
                                 "path" : all_path
 
                                 }
@@ -443,6 +444,7 @@ async def checkpoint_event_generator(experiment_id : str, job_id: str, sbdd_id: 
 
 
 
+
 # ==========================================
 #          API STREAMING ENDPOINT
 # ==========================================
@@ -454,6 +456,41 @@ async def stream_checkpoints_for_job(experiment_id: str, job_id: str, sbdd_id: s
     using Server-Sent Events (SSE).
     Checks if experiment_id exists in DB first.
     """
+    query = "SELECT molecule_numbers, num_of_epochs, frequency FROM sbdd_training_data WHERE job_id = %s"
+    
+    try:
+
+        # Safely validate and convert job_id to UUID
+        try:
+            job_uuid = UUID(job_id)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid job_id format. Must be a valid UUID."
+            )
+        
+        # Execute query
+        result = session.execute(query, (job_uuid,))
+        row = result.one()
+        
+        if row is None:
+            print("No training data found for job_id: %s", job_id)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No training data found for job_id: {job_id}"
+            )
+        
+        molecule_numbers = row.molecule_numbers  # This is now safe
+        print("Successfully fetched molecule_numbers for molecule_numbers:", molecule_numbers)
+
+    except Exception as e:
+        print("Failed to fetch training data for job_id %s: %s", job_id, str(e))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve training data."
+        )
+        
+
     # 1. Validate UUID formats
     try:
         valid_job_uuid = UUID(job_id)

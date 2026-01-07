@@ -67,7 +67,7 @@ def start_kafka_listener():
                 bootstrap_servers=["kafka:9092"],
                 value_deserializer=lambda v: json.loads(v.decode("utf-8")),
 
-                group_id="sbdd-generation-prod-v78",   # FIXED GROUP ID
+                group_id="sbdd-generation-prod-v71",   # FIXED GROUP ID
                 auto_offset_reset="latest",
 
                 enable_auto_commit=False,             # manual commit
